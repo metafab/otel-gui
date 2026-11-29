@@ -2,9 +2,24 @@
   import './app.css'
   import favicon from '#lib/assets/favicon.svg'
   import logo from '#lib/assets/logo.svg'
+  import { metricStore } from '#lib/stores/metrics.svelte.js'
   import { themeStore } from '#lib/stores/theme.svelte.js'
+  import { traceStore } from '#lib/stores/traces.svelte.js'
 
   let { children } = $props()
+
+  traceStore.connectSSE()
+  metricStore.connectSSE()
+
+  const traces = $derived(traceStore.traces)
+  const logCount = $derived(traceStore.logCount)
+  const metricCount = $derived(metricStore.count)
+  const hasTelemetry = $derived(
+    traces.length > 0 || logCount > 0 || metricCount > 0,
+  )
+
+  let isClearingAllData = $state(false)
+  let clearAllDataError = $state<string | null>(null)
 
   const THEME_ICONS: Record<string, string> = {
     system: '⊡',
@@ -15,6 +30,35 @@
     system: 'System',
     light: 'Light',
     dark: 'Dark',
+  }
+
+  async function clearAllData() {
+    if (!confirm('Clear all traces, logs, and metrics? This cannot be undone.'))
+      return
+
+    isClearingAllData = true
+    clearAllDataError = null
+
+    try {
+      const response = await fetch('/api/telemetry', { method: 'DELETE' })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        const detail =
+          payload && typeof payload.error === 'string'
+            ? `: ${payload.error}`
+            : ''
+        throw new Error(
+          `Failed to clear all data (HTTP ${response.status})${detail}`,
+        )
+      }
+      traceStore.resetAfterClearAll()
+      metricStore.resetAfterClearAll()
+    } catch (error) {
+      clearAllDataError =
+        error instanceof Error ? error.message : 'Failed to clear all data'
+    } finally {
+      isClearingAllData = false
+    }
   }
 </script>
 
@@ -29,6 +73,13 @@
       <span>otel-gui</span>
     </a>
     <div class="header-actions">
+      <button
+        class="clear-data-button"
+        onclick={clearAllData}
+        disabled={!hasTelemetry || isClearingAllData}
+      >
+        {isClearingAllData ? 'Clearing…' : 'Clear All Data'}
+      </button>
       <a href="/docs" class="docs-link">Documentation</a>
       <a
         href="https://github.com/metafab/otel-gui"
@@ -63,6 +114,11 @@
     </div>
   </header>
   <main class="app-main">
+    {#if clearAllDataError}
+      <div class="clear-all-data-error" role="alert">
+        {clearAllDataError}
+      </div>
+    {/if}
     {@render children()}
   </main>
 </div>
@@ -111,6 +167,16 @@
 
   .app-main {
     flex: 1;
+  }
+
+  .clear-all-data-error {
+    max-width: 1400px;
+    margin: 0.75rem auto;
+    padding: 0.75rem 1rem;
+    background: var(--error-bg);
+    border: 1px solid var(--error-border);
+    border-radius: 4px;
+    color: var(--error-text);
   }
 
   .header-actions {
@@ -173,10 +239,33 @@
     user-select: none;
   }
 
-  .theme-toggle:hover {
+  .clear-data-button {
+    display: flex;
+    align-items: center;
+    padding: 0.375rem 0.75rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    transition:
+      background 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  .theme-toggle:hover,
+  .clear-data-button:hover:not(:disabled) {
     background: var(--bg-muted);
     border-color: var(--accent);
     color: var(--accent);
+  }
+
+  .clear-data-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .theme-icon {

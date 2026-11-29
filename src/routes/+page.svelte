@@ -15,11 +15,6 @@
   import type { ServiceMapData } from '#lib/types.js'
   import { isInputFocused, isMac } from '#lib/utils/keyboard.js'
 
-  // Connect to SSE stream for real-time trace updates
-  traceStore.connectSSE()
-  // Connect to the metrics list stream — drives the tab count badge.
-  metricStore.connectSSE()
-
   // Reactive state from store (for tab count badge only)
   const traces = $derived(traceStore.traces)
 

@@ -24,9 +24,6 @@
     TraceLogListItem,
   } from '#lib/types.js'
 
-  // Keep SSE active on detail page so we can detect when this trace changes.
-  traceStore.connectSSE()
-
   // Get trace ID from URL
   const traceId = $derived(page.params.traceId ?? '')
 

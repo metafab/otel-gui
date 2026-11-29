@@ -22,6 +22,7 @@ import {
   DELETE as deleteMetrics,
 } from './api/metrics/+server'
 import { GET as getMetric } from './api/metrics/[metricId]/+server'
+import { DELETE as deleteTelemetry } from './api/telemetry/+server'
 import { POST as postOtlpLogs } from './v1/logs/+server'
 import { traceStore } from '#lib/server/traceStore.js'
 import simpleTrace from '../../tests/fixtures/simple-trace.json'
@@ -1934,6 +1935,49 @@ describe('DELETE /api/metrics', () => {
 
     const body = await response.json()
     expect(body.error).toMatch(/malformed json/i)
+  })
+})
+
+// ─── DELETE /api/telemetry ────────────────────────────────────────────────────
+
+describe('DELETE /api/telemetry', () => {
+  it('clears traces, logs, and metrics together', async () => {
+    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
+    await postOtlpMetrics({
+      request: makeMetricsPostRequest(gaugeMetricPayload()),
+    } as any)
+
+    const response = await deleteTelemetry({} as any)
+    const body = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(body).toEqual({
+      success: true,
+      mode: 'all',
+      deleted: {
+        traces: 1,
+        logs: 1,
+        metrics: 1,
+      },
+    })
+    expect(traceStore.getTraceCount()).toBe(0)
+    expect(traceStore.getLogCount()).toBe(0)
+    expect(traceStore.getMetricCount()).toBe(0)
+  })
+
+  it('returns zero counts when the store is already empty', async () => {
+    const response = await deleteTelemetry({} as any)
+
+    expect(await response.json()).toEqual({
+      success: true,
+      mode: 'all',
+      deleted: {
+        traces: 0,
+        logs: 0,
+        metrics: 0,
+      },
+    })
   })
 })
 

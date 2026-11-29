@@ -142,6 +142,7 @@ the side effect.
 
 | Method and path                   | Effect                                                                                        |
 | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `DELETE /api/telemetry`           | Clears all retained traces, logs, and metrics in one request.                                 |
 | `DELETE /api/traces`              | Clears all traces by default; with JSON `{ "traceIds": ["..."] }`, deletes only those traces. |
 | `DELETE /api/logs`                | Clears all logs by default; with JSON `{ "logIds": ["..."] }`, deletes only those logs.       |
 | `DELETE /api/metrics`             | Clears all metrics by default; with JSON `{ "ids": ["..."] }`, deletes only those metrics.    |
@@ -152,7 +153,11 @@ the side effect.
 | `POST /api/logs/import/preview`   | Validates log import content and returns metadata without ingesting it.                       |
 | `POST /api/logs/import`           | Imports log data into the retained store.                                                     |
 
-**Important:** For the three `DELETE` endpoints, omitting the JSON array property
+`DELETE /api/telemetry` returns the number removed for each signal in
+`{ "deleted": { "traces": N, "logs": N, "metrics": N } }`. It does not accept a
+request body.
+
+**Important:** For the three signal-specific `DELETE` endpoints, omitting the JSON array property
 (or sending a non-JSON body) clears the entire signal. An empty array performs a
 selected deletion of zero items. Send `Content-Type: application/json` and the
 correct ID property when deleting selected items. Malformed JSON returns

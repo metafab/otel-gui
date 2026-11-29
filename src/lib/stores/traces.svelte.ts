@@ -196,6 +196,15 @@ async function clearAllTraces() {
   }
 }
 
+function resetAfterClearAll() {
+  traces = []
+  selectedId = null
+  tracesLoaded = true
+  isLoading = false
+  error = null
+  logCount = 0
+}
+
 async function deleteSelectedTraces(traceIds: string[]) {
   if (!Array.isArray(traceIds) || traceIds.length === 0) {
     return 0
@@ -275,6 +284,7 @@ export const traceStore = {
   fetchTraceLog,
   selectTrace,
   clearAllTraces,
+  resetAfterClearAll,
   deleteSelectedTraces,
   connectSSE,
 }

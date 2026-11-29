@@ -112,6 +112,13 @@ async function clearAllMetrics() {
   }
 }
 
+function resetAfterClearAll() {
+  metrics = []
+  count = 0
+  isLoading = false
+  error = null
+}
+
 // Delete a selected subset of metrics by id.
 async function deleteSelectedMetrics(ids: string[]) {
   if (!Array.isArray(ids) || ids.length === 0) {
@@ -172,5 +179,6 @@ export const metricStore = {
   connectSSE,
   loadMetrics,
   clearAllMetrics,
+  resetAfterClearAll,
   deleteSelectedMetrics,
 }

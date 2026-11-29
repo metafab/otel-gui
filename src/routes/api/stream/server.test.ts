@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { GET } from './+server'
 import { POST as ingestTraces } from '../../v1/traces/+server'
 import { POST as ingestLogs } from '../../v1/logs/+server'
+import { POST as ingestMetrics } from '../../v1/metrics/+server'
+import { DELETE as deleteTelemetry } from '../telemetry/+server'
 import { traceStore } from '#lib/server/traceStore.js'
 import simpleTrace from '../../../../tests/fixtures/simple-trace.json'
 import simpleLog from '../../../../tests/fixtures/simple-log.json'
@@ -67,6 +69,42 @@ function makeLogsPost(body: unknown): Request {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+function makeMetricsPost(body: unknown): Request {
+  return new Request('http://localhost:4318/v1/metrics', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+function gaugeMetricPayload() {
+  return {
+    resourceMetrics: [
+      {
+        resource: {
+          attributes: [
+            { key: 'service.name', value: { stringValue: 'test-service' } },
+          ],
+        },
+        scopeMetrics: [
+          {
+            metrics: [
+              {
+                name: 'test.metric',
+                gauge: {
+                  dataPoints: [
+                    { timeUnixNano: '1700000000000000000', asInt: '1' },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
 }
 
 describe(GET, () => {
@@ -175,6 +213,46 @@ describe(GET, () => {
         t.includes('event: logs-snapshot'),
       )
       expect(afterClear).toContain('event: logs-snapshot')
+    } finally {
+      await reader.cancel()
+    }
+  })
+
+  it('streams zero counts and empty snapshots after clearing all signals', async () => {
+    await ingestTraces({ request: makeTracePost(simpleTrace) } as never)
+    await ingestLogs({ request: makeLogsPost(simpleLog) } as never)
+    await ingestMetrics({
+      request: makeMetricsPost(gaugeMetricPayload()),
+    } as never)
+
+    const response = await GET({} as never)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    try {
+      await readChunksUntil(reader, decoder, (text) =>
+        text.includes('event: metrics-snapshot'),
+      )
+
+      const clearResponse = await deleteTelemetry({} as never)
+      expect(clearResponse.status).toBe(200)
+
+      const afterClear = await readChunksUntil(reader, decoder, (text) =>
+        [
+          'event: traces\ndata: []',
+          'event: logs-count\ndata: 0',
+          'event: logs-snapshot\ndata: {"logs":[]}',
+          'event: metrics-count\ndata: 0',
+          'event: metrics-snapshot\ndata: {"metrics":[]}',
+        ].every((marker) => text.includes(marker)),
+      )
+
+      expect(afterClear).toContain('event: traces\ndata: []')
+      expect(afterClear).toContain('event: logs-count\ndata: 0')
+      expect(afterClear).toContain('event: logs-snapshot\ndata: {"logs":[]}')
+      expect(afterClear).toContain('event: metrics-count\ndata: 0')
+      expect(afterClear).toContain(
+        'event: metrics-snapshot\ndata: {"metrics":[]}',
+      )
     } finally {
       await reader.cancel()
     }

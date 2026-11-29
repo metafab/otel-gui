@@ -10,6 +10,7 @@ servers:
   - url: http://localhost:4318
     description: Default local development address; the host and port are configurable.
 tags:
+  - name: Telemetry
   - name: Traces
   - name: Logs
   - name: Metrics
@@ -17,6 +18,40 @@ tags:
   - name: Runtime config
   - name: Streaming
 paths:
+  /api/telemetry:
+    delete:
+      tags: [Telemetry]
+      operationId: deleteTelemetry
+      summary: Delete all retained telemetry
+      description: Destructive. Clears all retained traces, logs, and metrics in one request.
+      responses:
+        '200':
+          description: All-signal deletion result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, mode, deleted]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  mode:
+                    type: string
+                    const: all
+                  deleted:
+                    type: object
+                    required: [traces, logs, metrics]
+                    properties:
+                      traces:
+                        type: integer
+                        minimum: 0
+                      logs:
+                        type: integer
+                        minimum: 0
+                      metrics:
+                        type: integer
+                        minimum: 0
   /api/traces:
     get:
       tags: [Traces]

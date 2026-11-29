@@ -71,6 +71,13 @@ const { mockTraceStore } = vi.hoisted(() => ({
   },
 }))
 
+const { mockMetricStore } = vi.hoisted(() => ({
+  mockMetricStore: {
+    count: 1,
+    connectSSE: vi.fn(),
+  },
+}))
+
 vi.mock('$app/navigation', () => ({
   goto: mockPushState,
   replaceState: mockReplaceState,
@@ -94,10 +101,15 @@ vi.mock('#lib/stores/traces.svelte.js', () => ({
   traceStore: mockTraceStore,
 }))
 
+vi.mock('#lib/stores/metrics.svelte.js', () => ({
+  metricStore: mockMetricStore,
+}))
+
 import Page from './+page.svelte'
 
 describe('trace list page', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     mockReplaceState.mockClear()
     mockPushState.mockClear()
     mockCheckForUpdate.mockClear()
@@ -115,6 +127,34 @@ describe('trace list page', () => {
     })
 
     mockTraceStore.logCount = 0
+    mockTraceStore.traces = [
+      {
+        traceId: 'trace-checkout-1',
+        rootSpanName: 'HTTP GET /checkout',
+        serviceName: 'checkout-service',
+        allServices: ['checkout-service', 'inventory-service'],
+        durationMs: 12,
+        spanCount: 4,
+        hasError: true,
+        startTime: '2026-04-12T12:00:00.000Z',
+        updatedAt: 1,
+        rootSpanTentative: false,
+      },
+      {
+        traceId: 'trace-inventory-1',
+        rootSpanName: 'GET /inventory',
+        serviceName: 'inventory-service',
+        allServices: ['inventory-service'],
+        durationMs: 42,
+        spanCount: 3,
+        hasError: false,
+        startTime: '2026-04-12T12:05:00.000Z',
+        updatedAt: 2,
+        rootSpanTentative: false,
+      },
+    ]
+    mockMetricStore.count = 1
+    vi.unstubAllGlobals()
   })
 
   it('keeps the logs badge count after page remount', async () => {
