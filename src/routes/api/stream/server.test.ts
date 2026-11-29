@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GET } from './+server'
 import { POST as ingestTraces } from '../../v1/traces/+server'
 import { POST as ingestLogs } from '../../v1/logs/+server'
@@ -164,6 +164,38 @@ describe(GET, () => {
       expect(delta).not.toContain('event: logs-snapshot')
     } finally {
       await reader.cancel()
+    }
+  })
+
+  it('re-snapshots at capacity even if an external backend does not signal eviction', async () => {
+    const logCount = vi
+      .spyOn(traceStore, 'getLogCount')
+      .mockReturnValue(traceStore.maxLogs)
+    const metricCount = vi
+      .spyOn(traceStore, 'getMetricCount')
+      .mockReturnValue(traceStore.maxMetrics)
+    const response = await GET({} as never)
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    try {
+      await readChunksUntil(reader, decoder, (text) =>
+        text.includes('event: metrics-snapshot'),
+      )
+      await ingestLogs({ request: makeLogsPost(simpleLog) } as never)
+      await ingestMetrics({
+        request: makeMetricsPost(gaugeMetricPayload()),
+      } as never)
+      const text = await readChunksUntil(reader, decoder, (value) =>
+        value.includes('event: metrics-snapshot'),
+      )
+      expect(text).toContain('event: logs-snapshot')
+      expect(text).toContain('event: metrics-snapshot')
+      expect(text).not.toContain('event: logs-append')
+      expect(text).not.toContain('event: metrics-append')
+    } finally {
+      await reader.cancel()
+      logCount.mockRestore()
+      metricCount.mockRestore()
     }
   })
 

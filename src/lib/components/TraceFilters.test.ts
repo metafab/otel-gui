@@ -25,6 +25,8 @@ describe(TraceFilters, () => {
     expect(screen.getByLabelText('Search')).toBeInTheDocument()
     expect(screen.getByLabelText('Service')).toBeInTheDocument()
     expect(screen.getByLabelText('Root Only')).toBeChecked()
+    expect(screen.getByLabelText('Errors Only')).toBeInTheDocument()
+    expect(screen.getByLabelText('Favorites Only')).toBeInTheDocument()
     expect(container.querySelector('.filter-stats')?.textContent).toContain(
       'Showing 2 of 5 traces',
     )

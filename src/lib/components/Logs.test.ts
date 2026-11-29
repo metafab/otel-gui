@@ -101,6 +101,7 @@ describe(Logs, () => {
     mockGoto.mockImplementation((url: URL | string) => {
       window.history.replaceState(window.history.state, '', url)
     })
+
     window.history.replaceState(null, '', '/')
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
@@ -112,6 +113,71 @@ describe(Logs, () => {
     vi.stubGlobal('EventSource', MockEventSource as never)
   })
 
+  it('stars a log without navigation and filters to favorites', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => sampleLogs,
+    } as Response)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ traces: [], logs: ['log-1'], metrics: [] }),
+    } as Response)
+    render(Logs)
+    await screen.findByText('checkout failed')
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Add log log-1 to favorites' }),
+    )
+    expect(mockGoto).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('button', { name: 'Remove log log-1 from favorites' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(screen.getByLabelText('Favorites Only'))
+    expect(screen.getAllByTestId('log-row')).toHaveLength(1)
+    expect(screen.queryByText('background job tick')).not.toBeInTheDocument()
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Remove log log-1 from favorites' }),
+    )
+  })
+
+  it('inverts favorites for filtered logs without changing hidden favorites', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => sampleLogs,
+    } as Response)
+    fetchMock.mockImplementation(
+      async (_url, init) => new Response(init?.body as string),
+    )
+    render(Logs)
+    await screen.findByText('checkout failed')
+    const invert = screen.getByRole('button', {
+      name: 'Invert filtered log favorites',
+    })
+    await fireEvent.click(invert)
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Remove log log-2 from favorites' }),
+    )
+    await fireEvent.click(invert)
+    expect(
+      screen.getByRole('button', { name: 'Add log log-1 to favorites' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Remove log log-2 from favorites' }),
+    ).toBeInTheDocument()
+    await fireEvent.input(screen.getByLabelText('Search logs'), {
+      target: { value: 'checkout failed' },
+    })
+    await fireEvent.click(invert)
+    await fireEvent.input(screen.getByLabelText('Search logs'), {
+      target: { value: '' },
+    })
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(invert)
+    expect(
+      screen.getByRole('button', { name: 'Add log log-2 to favorites' }),
+    ).toBeInTheDocument()
+  })
+
   it('loads and renders global logs including unlinked logs', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
@@ -121,7 +187,7 @@ describe(Logs, () => {
     render(Logs)
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/logs?limit=5000')
+      expect(fetchMock).toHaveBeenCalledWith('/api/logs?limit=10000')
     })
 
     const table = await screen.findByRole('table')

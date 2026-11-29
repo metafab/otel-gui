@@ -13,6 +13,7 @@
     attributesView?: 'expandable' | 'inline'
     attributeFilters?: string[]
     attributeKeys?: string[]
+    favoritesOnly?: boolean
   }
 
   let {
@@ -25,12 +26,14 @@
     attributesView = $bindable('expandable'),
     attributeFilters = $bindable([]),
     attributeKeys = [],
+    favoritesOnly = $bindable(false),
   }: Props = $props()
 
   const hasActiveFilters = $derived(
     searchQuery.trim() !== '' ||
       selectedService !== 'all' ||
       severityFilter !== 'all' ||
+      favoritesOnly ||
       attributeFilters.length > 0,
   )
 
@@ -38,6 +41,7 @@
     searchQuery = ''
     selectedService = 'all'
     severityFilter = 'all'
+    favoritesOnly = false
     attributeFilters = []
   }
 </script>
@@ -68,6 +72,10 @@
         bind:selectedSeverity={severityFilter}
       />
     </div>
+    <label>
+      <input type="checkbox" bind:checked={favoritesOnly} />
+      Favorites Only
+    </label>
   </div>
 
   <div class="filter-row">

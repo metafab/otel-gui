@@ -129,10 +129,14 @@ export const GET: RequestHandler = async () => {
         // traces: always full list (matches the previous per-stream behavior).
         if (!sendTraces()) return
 
-        // logs: re-snapshot on clear/delete (cursor can't express removals),
-        // otherwise stream only the new logs.
+        // Older external backends may not signal evictions. At capacity, a
+        // changed cursor can include an eviction, so re-snapshot conservatively.
         if (!sendLogCount()) return
-        if (traceStore.getLogRemovalSeq() !== lastLogRemovalSeq) {
+        if (
+          traceStore.getLogRemovalSeq() !== lastLogRemovalSeq ||
+          (traceStore.getLogCount() >= traceStore.maxLogs &&
+            traceStore.getMaxLogSeq() > lastLogSeq)
+        ) {
           if (!sendLogSnapshot()) return
         } else if (!sendLogAppend()) {
           return
@@ -140,7 +144,11 @@ export const GET: RequestHandler = async () => {
 
         // metrics: same delta protocol as logs.
         if (!sendMetricCount()) return
-        if (traceStore.getMetricRemovalSeq() !== lastMetricRemovalSeq) {
+        if (
+          traceStore.getMetricRemovalSeq() !== lastMetricRemovalSeq ||
+          (traceStore.getMetricCount() >= traceStore.maxMetrics &&
+            traceStore.getMaxMetricSeq() > lastMetricSeq)
+        ) {
           if (!sendMetricSnapshot()) return
         } else if (!sendMetricAppend()) {
           return

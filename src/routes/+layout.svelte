@@ -2,6 +2,7 @@
   import './app.css'
   import favicon from '#lib/assets/favicon.svg'
   import logo from '#lib/assets/logo.svg'
+  import { favoriteStore } from '#lib/stores/favorites.svelte.js'
   import { metricStore } from '#lib/stores/metrics.svelte.js'
   import { themeStore } from '#lib/stores/theme.svelte.js'
   import { traceStore } from '#lib/stores/traces.svelte.js'
@@ -10,6 +11,7 @@
 
   traceStore.connectSSE()
   metricStore.connectSSE()
+  favoriteStore.connect()
 
   const traces = $derived(traceStore.traces)
   const logCount = $derived(traceStore.logCount)
@@ -114,6 +116,9 @@
     </div>
   </header>
   <main class="app-main">
+    {#if favoriteStore.error}
+      <div class="clear-all-data-error" role="alert">{favoriteStore.error}</div>
+    {/if}
     {#if clearAllDataError}
       <div class="clear-all-data-error" role="alert">
         {clearAllDataError}

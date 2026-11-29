@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import AttributeItem from '#lib/components/AttributeItem.svelte'
@@ -296,6 +297,7 @@
       ← {isReturningToTrace ? 'Back to Trace' : 'Back to Logs'}
     </button>
     {#if logDetail}
+      <FavoriteButton signal="logs" id={logId} />
       <button
         class="shortcut-help-btn"
         onclick={() => (showShortcuts = !showShortcuts)}

@@ -23,6 +23,7 @@ import {
 } from './api/metrics/+server'
 import { GET as getMetric } from './api/metrics/[metricId]/+server'
 import { DELETE as deleteTelemetry } from './api/telemetry/+server'
+import { POST as reconcileFavorites } from './api/favorites/reconcile/+server'
 import { POST as postOtlpLogs } from './v1/logs/+server'
 import { traceStore } from '#lib/server/traceStore.js'
 import simpleTrace from '../../tests/fixtures/simple-trace.json'
@@ -87,6 +88,43 @@ beforeEach(() => {
   traceStore.clearTraces()
   traceStore.clearLogs()
   traceStore.clearMetrics()
+})
+
+describe('POST /api/favorites/reconcile', () => {
+  it('checks individual IDs across all signals and reflects deletions', async () => {
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpLogs({ request: makeLogsPostRequest(unlinkedLog) } as any)
+    await postOtlpMetrics({
+      request: makeMetricsPostRequest(gaugeMetricPayload()),
+    } as any)
+    const ids = {
+      traces: [traceStore.getTraceList()[0].traceId, 'missing'],
+      logs: [traceStore.getLogList()[0].id, 'missing'],
+      metrics: [traceStore.getMetricList()[0].id, 'missing'],
+    }
+    const check = async () => {
+      const response = await reconcileFavorites({
+        request: makeJsonRequest('/api/favorites/reconcile', ids),
+      } as any)
+      return response.json()
+    }
+    expect(await check()).toEqual({
+      traces: [ids.traces[0]],
+      logs: [ids.logs[0]],
+      metrics: [ids.metrics[0]],
+    })
+    traceStore.deleteTraces([ids.traces[0]])
+    traceStore.clearLogs()
+    traceStore.clearMetrics()
+    expect(await check()).toEqual({ traces: [], logs: [], metrics: [] })
+  })
+
+  it('rejects incomplete or malformed requests', async () => {
+    const response = await reconcileFavorites({
+      request: makeJsonRequest('/api/favorites/reconcile', { traces: [] }),
+    } as any)
+    expect(response.status).toBe(400)
+  })
 })
 
 // ─── POST /v1/traces ─────────────────────────────────────────────────────────

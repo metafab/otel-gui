@@ -31,6 +31,7 @@ Drop-in replacement for a collector endpoint — point your OTLP exporter at it 
 - **Traces and spans** — trace list; waterfall timeline with full span details, and correlation with logs
 - **Logs** — log list; log details view; correlation with traces
 - **Metrics** — gauges, counters, up/down counters, histograms, exponential histograms, and summaries with time-series charts, histogram distribution + heatmap views, per-series filtering, and a paginated datapoint table with attributes
+- **Favorites** — star traces, logs, or metrics and filter their lists to find them again. Use the list header star to invert favorites for the filtered rows. Favorites are local to the browser and origin and survive reloads, but do not save or protect telemetry. They are removed when the underlying item is deleted or evicted, including after reconnecting; a metric favorite refers to its live service/name metric, whose values can change.
 - **Service map** — auto-generated graph of cross-service calls with error rates and latency (p50/p99)
 - **Search & filter** — filter traces, logs and metrics by text, id, service, severity, and attributes: search spans inside a trace based on attributes, events, and span name or id
 - **MCP server** — read-only Model Context Protocol endpoint for AI agents to search traces, logs, and metrics, inspect records, list services, and view the service map

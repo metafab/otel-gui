@@ -11,6 +11,7 @@
     selectedService: string
     /** Bound: show only traces with errors. */
     showErrorsOnly: boolean
+    favoritesOnly?: boolean
     /** Bound: minimum duration filter in ms. */
     minDuration: number | null
     /** Bound: maximum duration filter in ms. */
@@ -29,6 +30,7 @@
     searchQuery = $bindable(''),
     selectedService = $bindable('all'),
     showErrorsOnly = $bindable(false),
+    favoritesOnly = $bindable(false),
     minDuration = $bindable(null),
     maxDuration = $bindable(null),
     filteredCount,
@@ -41,6 +43,7 @@
       selectedService !== 'all' ||
       serviceScope !== 'root' ||
       showErrorsOnly ||
+      favoritesOnly ||
       minDuration !== null ||
       maxDuration !== null,
   )
@@ -50,6 +53,7 @@
     selectedService = 'all'
     serviceScope = 'root'
     showErrorsOnly = false
+    favoritesOnly = false
     minDuration = null
     maxDuration = null
   }
@@ -88,10 +92,13 @@
     </div>
 
     <div class="filter-group status-group">
-      <span class="filter-label">Status</span>
       <label class="checkbox-label">
         <input id="errors-only" type="checkbox" bind:checked={showErrorsOnly} />
         <span>Errors Only</span>
+      </label>
+      <label class="checkbox-label">
+        <input type="checkbox" bind:checked={favoritesOnly} />
+        <span>Favorites Only</span>
       </label>
     </div>
 
@@ -179,8 +186,7 @@
     min-width: 120px;
   }
 
-  .filter-group label:not(.checkbox-label),
-  .filter-group .filter-label {
+  .filter-group label:not(.checkbox-label) {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--text-secondary);

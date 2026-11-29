@@ -2,6 +2,8 @@
   import './list-panel.css'
   import { goto } from '$app/navigation'
   import AttributeItem from '#lib/components/AttributeItem.svelte'
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
+  import { favoriteStore } from '#lib/stores/favorites.svelte.js'
   import ChevronIcon from '#lib/components/ChevronIcon.svelte'
   import InlineAttributeChips from '#lib/components/InlineAttributeChips.svelte'
   import ServiceBadge from '#lib/components/ServiceBadge.svelte'
@@ -84,6 +86,7 @@
         sortOrder: DEFAULT_SORT_ORDER,
         attributesView: 'expandable',
         attributeFilters: [] as string[],
+        favoritesOnly: false,
       } as const
     }
 
@@ -97,10 +100,13 @@
       attributesView:
         url.searchParams.get('attrs') === 'inline' ? 'inline' : 'expandable',
       attributeFilters: url.searchParams.getAll('attr'),
+      favoritesOnly: url.searchParams.get('favorites') === 'true',
     } as const
   }
 
   function applyParams(url: URL) {
+    if (favoritesOnly) url.searchParams.set('favorites', 'true')
+    else url.searchParams.delete('favorites')
     if (searchQuery.trim()) {
       url.searchParams.set('search', searchQuery)
     } else {
@@ -152,6 +158,7 @@
     initialParams.attributesView,
   )
   let attributeFilters = $state<string[]>(initialParams.attributeFilters)
+  let favoritesOnly = $state(initialParams.favoritesOnly)
   let selectedLogIds = $state<string[]>([])
   let isDeleting = $state(false)
   let isExporting = $state(false)
@@ -292,6 +299,7 @@
     const query = searchQuery.trim().toLowerCase()
 
     return logs.filter((log) => {
+      if (favoritesOnly && !favoriteStore.has('logs', log.id)) return false
       if (selectedService !== 'all') {
         const serviceName = log.serviceName || 'unknown'
         if (serviceName !== selectedService) {
@@ -410,7 +418,7 @@
     isLoading = true
     loadError = null
     try {
-      const response = await fetch('/api/logs?limit=5000')
+      const response = await fetch('/api/logs?limit=10000')
       if (!response.ok) {
         throw new Error(`Failed to load logs: ${response.statusText}`)
       }
@@ -693,6 +701,7 @@
     selectedService = 'all'
     severityFilter = 'all'
     attributeFilters = []
+    favoritesOnly = false
   }
 
   $effect(() => {
@@ -795,6 +804,7 @@
       bind:severityFilter
       bind:attributesView
       bind:attributeFilters
+      bind:favoritesOnly
       {attributeKeys}
       filteredCount={sortedLogs.length}
       totalCount={logs.length}
@@ -820,6 +830,10 @@
                   onchange={toggleSelectAllFiltered}
                   aria-label="Invert filtered log selection"
                   title="Invert filtered log selection"
+                />
+                <FavoriteButton
+                  signal="logs"
+                  ids={sortedLogs.map((log) => log.id)}
                 />
               </th>
               {#if attributesView === 'expandable'}
@@ -924,6 +938,7 @@
                     onchange={() => toggleLogSelection(log.id)}
                     aria-label={`Select log ${log.id}`}
                   />
+                  <FavoriteButton signal="logs" id={log.id} />
                 </td>
                 {#if attributesView === 'expandable'}
                   <td
@@ -1136,8 +1151,9 @@
   }
 
   .select-col {
-    width: 2rem;
+    width: 4rem;
     text-align: center;
+    white-space: nowrap;
   }
 
   .row-checkbox {

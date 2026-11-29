@@ -108,6 +108,98 @@ describe(Traces, () => {
     )
   })
 
+  it('stars a trace without navigation and filters to favorites', async () => {
+    window.history.replaceState({}, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            traces: ['trace-checkout-1'],
+            logs: [],
+            metrics: [],
+          }),
+        ),
+      ),
+    )
+    render(Traces)
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Add trace trace-checkout-1 to favorites',
+      }),
+    )
+    expect(mockReplaceState).not.toHaveBeenCalledWith(
+      expect.stringContaining('/traces/trace-checkout-1'),
+      expect.anything(),
+    )
+    expect(
+      screen.getByRole('button', {
+        name: 'Remove trace trace-checkout-1 from favorites',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(screen.getByLabelText('Favorites Only'))
+    expect(screen.getByText('HTTP GET /checkout')).toBeInTheDocument()
+    expect(screen.queryByText('GET /inventory')).not.toBeInTheDocument()
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Remove trace trace-checkout-1 from favorites',
+      }),
+    )
+    vi.unstubAllGlobals()
+  })
+
+  it('inverts favorites for filtered traces without changing hidden favorites', async () => {
+    window.history.replaceState({}, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url, init) => new Response(init?.body as string)),
+    )
+    render(Traces)
+    const invert = screen.getByRole('button', {
+      name: 'Invert filtered trace favorites',
+    })
+    await fireEvent.click(invert)
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Remove trace trace-inventory-1 from favorites',
+      }),
+    )
+    await fireEvent.click(invert)
+    expect(
+      screen.getByRole('button', {
+        name: 'Add trace trace-checkout-1 to favorites',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: 'Remove trace trace-inventory-1 from favorites',
+      }),
+    ).toBeInTheDocument()
+    await fireEvent.input(screen.getByLabelText('Search'), {
+      target: { value: 'checkout' },
+    })
+    await fireEvent.click(invert)
+    await fireEvent.input(screen.getByLabelText('Search'), {
+      target: { value: '' },
+    })
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(screen.getByLabelText('Favorites Only'))
+    await fireEvent.click(invert)
+    expect(
+      screen.getByText('No traces match the current filters.'),
+    ).toBeInTheDocument()
+    await fireEvent.click(
+      screen.getAllByRole('button', { name: 'Clear Filters' })[1],
+    )
+    expect(
+      screen.getByRole('button', {
+        name: 'Add trace trace-inventory-1 to favorites',
+      }),
+    ).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
   it('shows loading before the first traces payload arrives', () => {
     traceStoreMock.tracesLoaded = false
     traceStoreMock.traces = []

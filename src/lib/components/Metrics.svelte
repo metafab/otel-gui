@@ -2,6 +2,8 @@
   import './list-panel.css'
   import { goto } from '$app/navigation'
   import ServiceBadge from '#lib/components/ServiceBadge.svelte'
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
+  import { favoriteStore } from '#lib/stores/favorites.svelte.js'
   import MetricsFilter from '#lib/components/MetricsFilter.svelte'
   import VersionInfo from '#lib/components/VersionInfo.svelte'
   import { metricStore } from '#lib/stores/metrics.svelte.js'
@@ -78,6 +80,7 @@
         selectedService: 'all',
         sortBy: DEFAULT_SORT_BY,
         sortOrder: DEFAULT_SORT_ORDER,
+        favoritesOnly: false,
       } as const
     }
 
@@ -88,10 +91,13 @@
       selectedService: url.searchParams.get('service') ?? 'all',
       sortBy: parseSortBy(url.searchParams.get('sort')),
       sortOrder: parseSortOrder(url.searchParams.get('order')),
+      favoritesOnly: url.searchParams.get('favorites') === 'true',
     } as const
   }
 
   function applyParams(url: URL) {
+    if (favoritesOnly) url.searchParams.set('favorites', 'true')
+    else url.searchParams.delete('favorites')
     if (searchQuery.trim()) {
       url.searchParams.set('search', searchQuery)
     } else {
@@ -127,6 +133,7 @@
   let sortBy = $state<MetricSortBy>(initialParams.sortBy)
   let sortOrder = $state<MetricSortOrder>(initialParams.sortOrder)
   let selectedMetricIds = $state<string[]>([])
+  let favoritesOnly = $state(initialParams.favoritesOnly)
   let isDeleting = $state(false)
 
   const otlpMetricsEndpoint = $derived.by(() => {
@@ -235,6 +242,7 @@
     const query = searchQuery.trim().toLowerCase()
 
     return metrics.filter((m) => {
+      if (favoritesOnly && !favoriteStore.has('metrics', m.id)) return false
       if (!matchesMetricTypeFilter(m, typeFilter)) {
         return false
       }
@@ -320,7 +328,7 @@
     isLoading = true
     loadError = null
     try {
-      const response = await fetch('/api/metrics?limit=5000')
+      const response = await fetch('/api/metrics?limit=10000')
       if (!response.ok) {
         throw new Error(`Failed to load metrics: ${response.statusText}`)
       }
@@ -505,6 +513,7 @@
     searchQuery = ''
     typeFilter = 'all'
     selectedService = 'all'
+    favoritesOnly = false
   }
 
   $effect(() => {
@@ -581,6 +590,7 @@
       bind:searchQuery
       bind:typeFilter
       bind:selectedService
+      bind:favoritesOnly
       filteredCount={sortedMetrics.length}
       totalCount={metrics.length}
     />
@@ -605,6 +615,10 @@
                   onchange={toggleSelectAllFiltered}
                   aria-label="Invert filtered metric selection"
                   title="Invert filtered metric selection"
+                />
+                <FavoriteButton
+                  signal="metrics"
+                  ids={sortedMetrics.map((metric) => metric.id)}
                 />
               </th>
               <th aria-sort={getAriaSort('name')}>
@@ -704,6 +718,7 @@
                     onchange={() => toggleMetricSelection(metric.id)}
                     aria-label={`Select metric ${metric.name}`}
                   />
+                  <FavoriteButton signal="metrics" id={metric.id} />
                 </td>
                 <td class="metric-name" title={metric.name}>
                   {metric.name}
@@ -814,8 +829,9 @@
   }
 
   .select-col {
-    width: 2rem;
+    width: 4rem;
     text-align: center;
+    white-space: nowrap;
   }
 
   .row-checkbox {

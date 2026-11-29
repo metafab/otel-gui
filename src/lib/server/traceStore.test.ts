@@ -636,6 +636,27 @@ describe('traceStore', () => {
       // metric-0 and metric-1 (oldest) evicted.
       expect(names).toEqual(['metric-2', 'metric-3', 'metric-4'])
     })
+
+    it('signals evictions so clients can reconcile retained logs and metrics', () => {
+      const store = createInternalTraceStore(10, 1, 1, 100)
+      store.ingestLogs(simpleLog.resourceLogs)
+      const oldLog = store.getLogList()[0].id
+      const logRemoval = store.getLogRemovalSeq()
+      store.ingestLogs(unlinkedLog.resourceLogs)
+      expect(store.getLog(oldLog)).toBeUndefined()
+      expect(store.getLogRemovalSeq()).toBeGreaterThan(logRemoval)
+
+      store.ingestMetrics(
+        gaugePayload('svc', 'old', [['1700000000000000000', 1]]),
+      )
+      const oldMetric = store.getMetricList()[0].id
+      const metricRemoval = store.getMetricRemovalSeq()
+      store.ingestMetrics(
+        gaugePayload('svc', 'new', [['1700000000000000000', 1]]),
+      )
+      expect(store.getMetric(oldMetric)).toBeUndefined()
+      expect(store.getMetricRemovalSeq()).toBeGreaterThan(metricRemoval)
+    })
   })
 
   describe(traceStore.getMetricsSince, () => {

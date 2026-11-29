@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import { onMount } from 'svelte'
@@ -259,6 +260,7 @@
       ← Back to Metrics
     </button>
     {#if metric}
+      <FavoriteButton signal="metrics" id={metricId} />
       <button
         class="shortcut-help-btn"
         onclick={() => (showShortcuts = !showShortcuts)}

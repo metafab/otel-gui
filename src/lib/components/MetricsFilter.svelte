@@ -12,6 +12,7 @@
     selectedService: string
     filteredCount: number
     totalCount: number
+    favoritesOnly?: boolean
   }
 
   let {
@@ -21,18 +22,21 @@
     selectedService = $bindable('all'),
     filteredCount,
     totalCount,
+    favoritesOnly = $bindable(false),
   }: Props = $props()
 
   const hasActiveFilters = $derived(
     searchQuery.trim() !== '' ||
       typeFilter !== 'all' ||
-      selectedService !== 'all',
+      selectedService !== 'all' ||
+      favoritesOnly,
   )
 
   function handleClear() {
     searchQuery = ''
     typeFilter = 'all'
     selectedService = 'all'
+    favoritesOnly = false
   }
 </script>
 
@@ -59,6 +63,10 @@
       <label for="metrics-type">Type</label>
       <MetricTypePicker id="metrics-type" bind:selectedType={typeFilter} />
     </div>
+    <label>
+      <input type="checkbox" bind:checked={favoritesOnly} />
+      Favorites Only
+    </label>
   </div>
 
   <div class="filter-stats">

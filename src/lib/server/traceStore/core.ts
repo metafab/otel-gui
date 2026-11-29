@@ -111,8 +111,7 @@ export function createInternalTraceStore(
   // streaming (clients pull only logs newer than the last seq they saw).
   const logSeqById = new Map<string, number>()
   let logSeq = 0
-  // Bumped whenever logs are explicitly removed (clear/delete) — distinct from
-  // eviction, which clients mirror locally. Signals subscribers to re-snapshot.
+  // Bumped whenever logs are removed so subscribers can re-snapshot.
   let logRemovalSeq = 0
 
   // Metrics state. Keyed by createMetricKey(serviceName, name); each metric
@@ -122,8 +121,7 @@ export function createInternalTraceStore(
   // only metrics touched after the last seq they saw).
   const metricSeqById = new Map<string, number>()
   let metricSeq = 0
-  // Bumped on explicit clear/delete (not eviction); signals subscribers to
-  // re-snapshot the list rather than append.
+  // Bumped on removal; signals subscribers to re-snapshot the list.
   let metricRemovalSeq = 0
 
   function notifyListeners() {
@@ -333,6 +331,7 @@ export function createInternalTraceStore(
             if (oldestId) {
               logs.delete(oldestId)
               logSeqById.delete(oldestId)
+              logRemovalSeq++
               const evictedTraceId = logTraceIdByLogId.get(oldestId)
               if (evictedTraceId) {
                 decrementTraceLogCount(evictedTraceId)
@@ -513,7 +512,7 @@ export function createInternalTraceStore(
     return logSeq
   }
 
-  // Incremented on explicit clear/delete (not eviction); lets SSE subscribers
+  // Incremented on removal; lets SSE subscribers
   // tell "new logs arrived" (append) apart from "logs removed" (re-snapshot).
   function getLogRemovalSeq(): number {
     return logRemovalSeq
@@ -782,6 +781,7 @@ export function createInternalTraceStore(
       if (!oldestKey) break
       metrics.delete(oldestKey)
       metricSeqById.delete(oldestKey)
+      metricRemovalSeq++
     }
 
     if (touched) {
@@ -936,7 +936,7 @@ export function createInternalTraceStore(
     return metricSeq
   }
 
-  // Incremented on explicit clear/delete (not eviction); lets SSE subscribers
+  // Incremented on removal; lets SSE subscribers
   // tell "metrics changed" (append) apart from "metrics removed" (re-snapshot).
   function getMetricRemovalSeq(): number {
     return metricRemovalSeq

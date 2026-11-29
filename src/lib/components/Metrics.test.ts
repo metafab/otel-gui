@@ -90,6 +90,92 @@ describe(Metrics, () => {
     window.history.replaceState(window.history.state, '', '/?tab=metrics')
   })
 
+  it('stars a metric without navigation and filters to favorites', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => sampleMetrics,
+    } as Response)
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        traces: [],
+        logs: [],
+        metrics: [sampleMetrics[0].id],
+      }),
+    } as Response)
+    render(Metrics)
+    await screen.findByText('http.server.duration')
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: `Add metric ${sampleMetrics[0].id} to favorites`,
+      }),
+    )
+    expect(mockNavigation).not.toHaveBeenCalledWith(
+      expect.stringContaining('/metrics/'),
+      expect.anything(),
+    )
+    expect(
+      screen.getByRole('button', {
+        name: `Remove metric ${sampleMetrics[0].id} from favorites`,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(screen.getByLabelText('Favorites Only'))
+    expect(screen.getAllByTestId('metric-row')).toHaveLength(1)
+    expect(screen.queryByText('jobs.processed')).not.toBeInTheDocument()
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: `Remove metric ${sampleMetrics[0].id} from favorites`,
+      }),
+    )
+  })
+
+  it('inverts favorites for filtered metrics without changing hidden favorites', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => sampleMetrics,
+    } as Response)
+    fetchMock.mockImplementation(
+      async (_url, init) => new Response(init?.body as string),
+    )
+    render(Metrics)
+    await screen.findByText('http.server.duration')
+    const invert = screen.getByRole('button', {
+      name: 'Invert filtered metric favorites',
+    })
+    await fireEvent.click(invert)
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: `Remove metric ${sampleMetrics[1].id} from favorites`,
+      }),
+    )
+    await fireEvent.click(invert)
+    expect(
+      screen.getByRole('button', {
+        name: `Add metric ${sampleMetrics[0].id} to favorites`,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: `Remove metric ${sampleMetrics[1].id} from favorites`,
+      }),
+    ).toBeInTheDocument()
+    await fireEvent.input(screen.getByLabelText('Search metrics'), {
+      target: { value: 'http.server.duration' },
+    })
+    await fireEvent.click(invert)
+    await fireEvent.input(screen.getByLabelText('Search metrics'), {
+      target: { value: '' },
+    })
+    expect(invert).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(invert)
+    expect(
+      screen.getByRole('button', {
+        name: `Add metric ${sampleMetrics[1].id} to favorites`,
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('shows loading before the initial metrics fetch resolves', async () => {
     let resolveFetch!: (value: Response) => void
     const pendingFetch = new Promise<Response>((resolve) => {
@@ -116,7 +202,7 @@ describe(Metrics, () => {
     render(Metrics)
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/metrics?limit=5000')
+      expect(fetchMock).toHaveBeenCalledWith('/api/metrics?limit=10000')
     })
 
     expect(await screen.findByText('http.server.duration')).toBeInTheDocument()

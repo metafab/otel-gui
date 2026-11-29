@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
   import FullscreenValueModal from '#lib/components/FullscreenValueModal.svelte'
@@ -1027,6 +1028,7 @@
     </button>
     {#if trace}
       <div class="view-controls">
+        <FavoriteButton signal="traces" id={traceId} />
         <button
           class="action-button toggle-button"
           onclick={handleExportTrace}

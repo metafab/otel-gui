@@ -71,6 +71,22 @@ describe(LogDetailPage, () => {
     expect(screen.getByText('logger-scope')).toBeInTheDocument()
   })
 
+  it('allows favoriting the log from its detail page', async () => {
+    render(LogDetailPage)
+    const star = await screen.findByRole('button', {
+      name: 'Add log log-123 to favorites',
+    })
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({ traces: [], logs: ['log-123'], metrics: [] }),
+    } as Response)
+    await fireEvent.click(star)
+    expect(
+      screen.getByRole('button', { name: 'Remove log log-123 from favorites' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(star)
+  })
+
   it('uses the log detail URL as returnTo for trace links', async () => {
     mockPageState.url = new URL(
       'http://localhost/logs/log-123?returnTo=%2F%3Ftab%3Dlogs%26search%3Derror%26severity%3Dwarn%26sort%3Dservice%26order%3Dasc',

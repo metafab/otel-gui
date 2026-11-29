@@ -181,6 +181,30 @@ describe(TracePage, () => {
     expect(screen.getByText('1 span found')).toBeInTheDocument()
   })
 
+  it('allows favoriting the trace from its detail page', async () => {
+    vi.mocked(fetch).mockImplementation(
+      async (url) =>
+        ({
+          ok: true,
+          json: async () =>
+            url === '/api/favorites/reconcile'
+              ? { traces: ['trace-nested'], logs: [], metrics: [] }
+              : { nodes: [], edges: [] },
+        }) as Response,
+    )
+    render(TracePage)
+    const star = await screen.findByRole('button', {
+      name: 'Add trace trace-nested to favorites',
+    })
+    await fireEvent.click(star)
+    expect(
+      screen.getByRole('button', {
+        name: 'Remove trace trace-nested from favorites',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(star)
+  })
+
   it('shows a no-match message when span search has zero results', async () => {
     render(TracePage)
 

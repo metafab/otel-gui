@@ -2,6 +2,8 @@
   import './list-panel.css'
   import { goto } from '$app/navigation'
   import ServiceBadge from '#lib/components/ServiceBadge.svelte'
+  import FavoriteButton from '#lib/components/FavoriteButton.svelte'
+  import { favoriteStore } from '#lib/stores/favorites.svelte.js'
   import TraceFilters from '#lib/components/TraceFilters.svelte'
   import ImportModal from '#lib/components/ImportModal.svelte'
   import VersionInfo from '#lib/components/VersionInfo.svelte'
@@ -86,6 +88,7 @@
       selectedService: url.searchParams.get('service') ?? 'all',
       serviceScope: parseServiceScope(url.searchParams.get('serviceScope')),
       showErrorsOnly: url.searchParams.get('errors') === 'true',
+      favoritesOnly: url.searchParams.get('favorites') === 'true',
       minDuration: parseFilterNumber(url.searchParams.get('minDuration')),
       maxDuration: parseFilterNumber(url.searchParams.get('maxDuration')),
       sortBy: parseSortBy(url.searchParams.get('sort')),
@@ -94,6 +97,8 @@
   }
 
   function applyFilterParams(url: URL) {
+    if (favoritesOnly) url.searchParams.set('favorites', 'true')
+    else url.searchParams.delete('favorites')
     if (searchQuery.trim()) {
       url.searchParams.set('search', searchQuery)
     } else {
@@ -155,6 +160,7 @@
   let isExporting = $state(false)
   let selectedTraceIds = $state<string[]>([])
   let showErrorsOnly = $state(initialFilters.showErrorsOnly)
+  let favoritesOnly = $state(initialFilters.favoritesOnly)
   let minDuration = $state<number | null>(initialFilters.minDuration)
   let maxDuration = $state<number | null>(initialFilters.maxDuration)
   let sortBy = $state<TraceSortBy>(initialFilters.sortBy)
@@ -182,6 +188,11 @@
 
   const filteredTraces = $derived.by(() => {
     let result = traces
+    if (favoritesOnly) {
+      result = result.filter((trace) =>
+        favoriteStore.has('traces', trace.traceId),
+      )
+    }
 
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase()
@@ -302,6 +313,7 @@
     selectedService = 'all'
     serviceScope = DEFAULT_SERVICE_SCOPE
     showErrorsOnly = false
+    favoritesOnly = false
     minDuration = null
     maxDuration = null
     selectedTraceIds = []
@@ -579,6 +591,7 @@
       bind:searchQuery
       bind:selectedService
       bind:showErrorsOnly
+      bind:favoritesOnly
       bind:minDuration
       bind:maxDuration
       bind:searchInputEl
@@ -606,6 +619,10 @@
                   onchange={toggleSelectAllFiltered}
                   aria-label="Invert filtered trace selection"
                   title="Invert filtered trace selection"
+                />
+                <FavoriteButton
+                  signal="traces"
+                  ids={filteredTraces.map((trace) => trace.traceId)}
                 />
               </th>
               <th aria-sort={getAriaSort('rootService')}>
@@ -722,6 +739,7 @@
                     onchange={() => toggleTraceSelection(trace.traceId)}
                     aria-label={`Select trace ${trace.traceId}`}
                   />
+                  <FavoriteButton signal="traces" id={trace.traceId} />
                 </td>
                 <td><ServiceBadge serviceName={trace.serviceName} /></td>
                 <td
@@ -871,7 +889,7 @@
 
   /* Fixed-width columns; Root Name gets the remaining space with a min-width */
   th:nth-child(1) {
-    width: 22px;
+    width: 58px;
   }
   th:nth-child(2) {
     width: 150px;
@@ -899,6 +917,7 @@
     text-align: center;
     padding-left: 0.25rem;
     padding-right: 0.25rem;
+    white-space: nowrap;
   }
 
   .row-checkbox {

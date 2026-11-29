@@ -194,6 +194,29 @@ describe(MetricDetailPage, () => {
     vi.stubGlobal('EventSource', undefined as unknown as typeof EventSource)
   })
 
+  it('allows favoriting the metric from its detail page', async () => {
+    stubFetchOnce(sumDetail())
+    render(MetricDetailPage)
+    const star = await screen.findByRole('button', {
+      name: 'Add metric svc metric.name to favorites',
+    })
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        traces: [],
+        logs: [],
+        metrics: ['svc metric.name'],
+      }),
+    } as Response)
+    await fireEvent.click(star)
+    expect(
+      screen.getByRole('button', {
+        name: 'Remove metric svc metric.name from favorites',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await fireEvent.click(star)
+  })
+
   it('defaults a monotonic cumulative sum to rate, and toggles to raw', async () => {
     stubFetchOnce(sumDetail())
     render(MetricDetailPage)
