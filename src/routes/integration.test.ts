@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { POST } from './v1/traces/+server'
+import { POST as postOtlpTraces } from './v1/traces/+server'
 import {
   GET as getTraceList,
   DELETE as deleteTraces,
@@ -94,12 +94,12 @@ beforeEach(() => {
 describe('POST /v1/traces', () => {
   it('returns 200 for valid JSON payload', async () => {
     const request = makePostRequest(simpleTrace)
-    const response = await POST({ request } as any)
+    const response = await postOtlpTraces({ request } as any)
     expect(response.status).toBe(200)
   })
 
   it('ingests spans so they appear in the trace list', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const response = await getTraceList({ url: makeUrl('/api/traces') } as any)
     const traces = await response.json()
@@ -116,13 +116,13 @@ describe('POST /v1/traces', () => {
       headers: { 'Content-Type': 'text/plain' },
       body: 'hello',
     })
-    const response = await POST({ request } as any)
+    const response = await postOtlpTraces({ request } as any)
     expect(response.status).toBe(400)
   })
 
   it('returns 400 when resourceSpans is missing', async () => {
     const request = makePostRequest({ wrongKey: [] })
-    const response = await POST({ request } as any)
+    const response = await postOtlpTraces({ request } as any)
     expect(response.status).toBe(400)
     const body = await response.json()
     expect(body.error).toMatch(/resourceSpans/i)
@@ -135,7 +135,7 @@ describe('POST /v1/traces', () => {
       body: '{"resourceSpans": [',
     })
 
-    const response = await POST({ request } as any)
+    const response = await postOtlpTraces({ request } as any)
     expect(response.status).toBe(400)
     const body = await response.json()
     expect(body.error).toMatch(/malformed json/i)
@@ -143,8 +143,8 @@ describe('POST /v1/traces', () => {
 
   it('incremental ingestion: merges two batches of the same trace', async () => {
     const batches = outOfOrderSpans as any[]
-    await POST({ request: makePostRequest(batches[0]) } as any)
-    await POST({ request: makePostRequest(batches[1]) } as any)
+    await postOtlpTraces({ request: makePostRequest(batches[0]) } as any)
+    await postOtlpTraces({ request: makePostRequest(batches[1]) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -157,7 +157,7 @@ describe('POST /v1/traces', () => {
   })
 
   it('ingests multi-service trace as one trace with all spans', async () => {
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -170,7 +170,7 @@ describe('POST /v1/traces', () => {
   })
 
   it('sets hasError when a span has status.code 2', async () => {
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -189,7 +189,7 @@ describe('POST /v1/traces', () => {
         body: new Uint8Array(0),
       })
 
-      const response = await POST({ request } as any)
+      const response = await postOtlpTraces({ request } as any)
 
       expect(response.status).toBe(200)
       expect(response.headers.get('content-type')).toBe(contentType)
@@ -206,7 +206,7 @@ describe('POST /v1/traces', () => {
       body: JSON.stringify({ resourceSpans: [] }),
     })
 
-    const response = await POST({ request } as any)
+    const response = await postOtlpTraces({ request } as any)
 
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('application/json')
@@ -283,8 +283,8 @@ describe('GET /api/traces', () => {
   })
 
   it('returns all ingested traces', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const response = await getTraceList({ url: makeUrl('/api/traces') } as any)
     const traces = await response.json()
@@ -393,7 +393,7 @@ describe('GET /api/traces', () => {
 
 describe('DELETE /api/traces', () => {
   it('clears all traces and returns success', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const deleteResponse = await deleteTraces({} as any)
     const body = await deleteResponse.json()
@@ -407,8 +407,8 @@ describe('DELETE /api/traces', () => {
   })
 
   it('deletes only selected trace IDs when traceIds are provided', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -455,7 +455,7 @@ describe('GET /api/traces/:traceId', () => {
   })
 
   it('returns trace detail with spans serialized as an object', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -472,7 +472,7 @@ describe('GET /api/traces/:traceId', () => {
   })
 
   it('returns trace detail with correlated logCount', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     const listResponse = await getTraceList({
@@ -487,7 +487,7 @@ describe('GET /api/traces/:traceId', () => {
   })
 
   it('includes resolved rootSpanName in the response', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -502,7 +502,7 @@ describe('GET /api/traces/:traceId', () => {
 
 describe('GET /api/traces/:traceId/export', () => {
   it('exports a trace as a downloadable otel-gui JSON envelope', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -523,7 +523,7 @@ describe('GET /api/traces/:traceId/export', () => {
   })
 
   it('exports span kind and status code as ProtoJSON string enum names', async () => {
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -545,7 +545,7 @@ describe('GET /api/traces/:traceId/export', () => {
   })
 
   it('round-trips string enum kinds through export then re-ingest', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -556,7 +556,7 @@ describe('GET /api/traces/:traceId/export', () => {
     const exportedPayload = await exportResponse.json()
 
     traceStore.clearTraces()
-    await POST({
+    await postOtlpTraces({
       request: makePostRequest(exportedPayload.traces[0]),
     } as any)
 
@@ -572,8 +572,8 @@ describe('GET /api/traces/:traceId/export', () => {
 
 describe('POST /api/traces/export', () => {
   it('exports only the requested trace IDs in one envelope', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -612,7 +612,7 @@ describe('POST /api/traces/export', () => {
 
 describe('POST /api/traces/import/preview', () => {
   it('previews otel-gui export metadata before import', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -716,7 +716,7 @@ describe('POST /api/traces/import/preview', () => {
 
 describe('POST /api/traces/import', () => {
   it('imports an exported trace and restores it in the trace list', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -764,8 +764,8 @@ describe('POST /api/traces/import', () => {
   })
 
   it('imports a multi-trace export envelope and restores both traces', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(errorTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(errorTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -838,7 +838,7 @@ describe('GET /api/traces/:traceId/logs', () => {
   })
 
   it('returns empty array when trace has no correlated logs', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -855,7 +855,7 @@ describe('GET /api/traces/:traceId/logs', () => {
   })
 
   it('returns correlated logs for a trace', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     const listResponse = await getTraceList({
@@ -875,7 +875,7 @@ describe('GET /api/traces/:traceId/logs', () => {
   })
 
   it('supports spanId filtering', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     const listResponse = await getTraceList({
@@ -893,7 +893,7 @@ describe('GET /api/traces/:traceId/logs', () => {
   })
 
   it('applies spanId filtering before limit', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -962,7 +962,7 @@ describe('GET /api/traces/:traceId/logs/:logId', () => {
   })
 
   it('returns 404 for unknown logId in an existing trace', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -977,7 +977,7 @@ describe('GET /api/traces/:traceId/logs/:logId', () => {
   })
 
   it('returns 404 when logId points to an unlinked/global log', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(unlinkedLog) } as any)
 
     const listResponse = await getTraceList({
@@ -1003,8 +1003,8 @@ describe('GET /api/traces/:traceId/logs/:logId', () => {
   })
 
   it('returns 404 when logId belongs to a different trace', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const traceListResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -1040,7 +1040,7 @@ describe('GET /api/traces/:traceId/logs/:logId', () => {
   })
 
   it('returns full log detail payload', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     const listResponse = await getTraceList({
@@ -1078,7 +1078,7 @@ describe('GET /api/service-map', () => {
   })
 
   it('returns a node for each service', async () => {
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const response = await getServiceMap({
       url: makeUrl('/api/service-map'),
@@ -1091,7 +1091,7 @@ describe('GET /api/service-map', () => {
   })
 
   it('returns an edge between frontend and backend', async () => {
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const response = await getServiceMap({
       url: makeUrl('/api/service-map'),
@@ -1106,7 +1106,7 @@ describe('GET /api/service-map', () => {
   })
 
   it('detects database external node from db.system attribute', async () => {
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const response = await getServiceMap({
       url: makeUrl('/api/service-map'),
@@ -1119,8 +1119,8 @@ describe('GET /api/service-map', () => {
   })
 
   it('scopes map to a single trace when traceId param is provided', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
-    await POST({ request: makePostRequest(multiServiceTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(multiServiceTrace) } as any)
 
     const listResponse = await getTraceList({
       url: makeUrl('/api/traces'),
@@ -1942,7 +1942,7 @@ describe('DELETE /api/metrics', () => {
 
 describe('DELETE /api/telemetry', () => {
   it('clears traces, logs, and metrics together', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
     await postOtlpMetrics({
       request: makeMetricsPostRequest(gaugeMetricPayload()),
@@ -2024,7 +2024,7 @@ describe('GET /api/logs', () => {
   })
 
   it('returns correlated logs', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     const response = await getLogList({ url: makeUrl('/api/logs') } as any)
@@ -2051,7 +2051,7 @@ describe('GET /api/logs', () => {
   })
 
   it('returns both correlated and uncorrelated logs together', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
     await postOtlpLogs({
       request: makeLogsPostRequest(unlinkedLog),
@@ -2255,7 +2255,7 @@ describe('DELETE /api/logs', () => {
   })
 
   it('does not affect traces when clearing logs', async () => {
-    await POST({ request: makePostRequest(simpleTrace) } as any)
+    await postOtlpTraces({ request: makePostRequest(simpleTrace) } as any)
     await postOtlpLogs({ request: makeLogsPostRequest(simpleLog) } as any)
 
     await deleteLogs({} as any)
