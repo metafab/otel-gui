@@ -185,21 +185,34 @@
     gap: 8px;
   }
 
-  .github-link {
+  /* Shared "pill" style for the bordered header controls */
+  .github-link,
+  .theme-toggle,
+  .clear-data-button {
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 0.375rem 0.75rem;
+    background: transparent;
     border: 1px solid var(--border);
     border-radius: 6px;
+    cursor: pointer;
     color: var(--text-secondary);
     font-size: 0.8125rem;
-    font-weight: 500;
     text-decoration: none;
     transition:
       background 0.15s ease,
       border-color 0.15s ease,
       color 0.15s ease;
+  }
+
+  .github-link,
+  .clear-data-button {
+    font-weight: 500;
+  }
+
+  .theme-toggle {
+    user-select: none;
   }
 
   .docs-link {
@@ -214,48 +227,7 @@
     color: var(--accent);
   }
 
-  .github-link:hover {
-    background: var(--bg-muted);
-    border-color: var(--accent);
-    color: var(--accent);
-    text-decoration: none;
-  }
-
-  .theme-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.75rem;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    transition:
-      background 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
-    user-select: none;
-  }
-
-  .clear-data-button {
-    display: flex;
-    align-items: center;
-    padding: 0.375rem 0.75rem;
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    transition:
-      background 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-
+  .github-link:hover,
   .theme-toggle:hover,
   .clear-data-button:hover:not(:disabled) {
     background: var(--bg-muted);
