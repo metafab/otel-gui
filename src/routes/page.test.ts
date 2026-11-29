@@ -71,13 +71,6 @@ const { mockTraceStore } = vi.hoisted(() => ({
   },
 }))
 
-const { mockMetricStore } = vi.hoisted(() => ({
-  mockMetricStore: {
-    count: 1,
-    connectSSE: vi.fn(),
-  },
-}))
-
 vi.mock('$app/navigation', () => ({
   goto: mockPushState,
   replaceState: mockReplaceState,
@@ -101,11 +94,8 @@ vi.mock('#lib/stores/traces.svelte.js', () => ({
   traceStore: mockTraceStore,
 }))
 
-vi.mock('#lib/stores/metrics.svelte.js', () => ({
-  metricStore: mockMetricStore,
-}))
-
 import Page from './+page.svelte'
+import { metricStore } from '#lib/stores/metrics.svelte.js'
 
 describe('trace list page', () => {
   beforeEach(() => {
@@ -153,8 +143,43 @@ describe('trace list page', () => {
         rootSpanTentative: false,
       },
     ]
-    mockMetricStore.count = 1
+    metricStore.resetAfterClearAll()
     vi.unstubAllGlobals()
+  })
+
+  it('updates the Metrics badge when the metric count changes and is cleared', async () => {
+    const metrics = ['first', 'second'].map((name) => ({
+      id: name,
+      name,
+      type: 'gauge',
+      unit: '',
+      serviceName: 'test-service',
+      seriesCount: 1,
+      lastUpdated: 1,
+      sparkline: [],
+    }))
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify(metrics), { status: 200 }),
+        ),
+    )
+    render(Page)
+
+    const metricsTab = screen.getByRole('tab', { name: 'Metrics' })
+    expect(metricsTab.querySelector('.tab-count')).not.toBeInTheDocument()
+
+    await metricStore.loadMetrics()
+    await waitFor(() =>
+      expect(within(metricsTab).getByText('2')).toBeInTheDocument(),
+    )
+
+    metricStore.resetAfterClearAll()
+    await waitFor(() =>
+      expect(metricsTab.querySelector('.tab-count')).not.toBeInTheDocument(),
+    )
   })
 
   it('keeps the logs badge count after page remount', async () => {
