@@ -58,6 +58,23 @@ async function fixture(path: string) {
   return readFile(new URL(path, import.meta.url), 'utf8')
 }
 
+test('production HTTP request body limit defaults to 16 MiB and can be overridden', async (t) => {
+  const defaultUrl = await startServer(t)
+  const overriddenUrl = await startServer(t, { BODY_SIZE_LIMIT: '512K' })
+  const body = (size: number) => '{"resourceSpans":[]}'.padEnd(size, ' ')
+  const send = (url: string, size: number) =>
+    fetch(`${url}/v1/traces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: body(size),
+    })
+
+  assert.equal((await send(defaultUrl, 16 * 1024 * 1024)).status, 200)
+  assert.equal((await send(defaultUrl, 16 * 1024 * 1024 + 1)).status, 500)
+  assert.equal((await send(overriddenUrl, 512 * 1024)).status, 200)
+  assert.equal((await send(overriddenUrl, 512 * 1024 + 1)).status, 500)
+})
+
 test('production HTTP clears telemetry while preserving origin checks', async (t) => {
   const url = await startServer(t)
   const datasets = [

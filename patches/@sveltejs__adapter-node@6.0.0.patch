@@ -7,6 +7,15 @@ index 649ab5efb58ffed21a5d83b94ea7230fde652c28..8662a821f3206211dd409030162f1c4a
  import process from 'node:process';
  import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
  import {
+@@ -24,7 +23,7 @@ const protocol_header = env('PROTOCOL_HEADER', '').toLowerCase();
+ const host_header = env('HOST_HEADER', '').toLowerCase();
+ const port_header = env('PORT_HEADER', '').toLowerCase();
+ 
+-const body_size_limit = parse_as_bytes(env('BODY_SIZE_LIMIT', '512K'));
++const body_size_limit = parse_as_bytes(env('BODY_SIZE_LIMIT', '16M'));
+ 
+ if (isNaN(body_size_limit)) {
+ 	throw new Error(
 @@ -47,7 +46,7 @@ const ssr = async (req, res) => {
  
  	if (!request_origin) {
