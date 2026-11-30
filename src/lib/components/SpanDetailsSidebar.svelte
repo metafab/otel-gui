@@ -525,17 +525,12 @@
     <div class="section-divider"></div>
     <h4 class="section-title">Outgoing links ({span.links.length})</h4>
     {#if loadingOutgoingLinks}
-      <p class="outgoing-links-status" role="status">
-        Resolving linked spans…
-      </p>
+      <p class="outgoing-links-status" role="status">Resolving linked spans…</p>
     {:else if outgoingLinksError}
       <div class="span-link-lookup-error" role="alert">
         <span>Target details unavailable: {outgoingLinksError}</span>
         {#if onRetryOutgoingLinks}
-          <button
-            class="span-link-lookup-retry"
-            onclick={onRetryOutgoingLinks}
-          >
+          <button class="span-link-lookup-retry" onclick={onRetryOutgoingLinks}>
             Retry
           </button>
         {/if}
@@ -606,10 +601,7 @@
     <div class="span-link-lookup-error" role="alert">
       <span>Incoming links unavailable: {incomingLinksError}</span>
       {#if onRetryIncomingLinks}
-        <button
-          class="span-link-lookup-retry"
-          onclick={onRetryIncomingLinks}
-        >
+        <button class="span-link-lookup-retry" onclick={onRetryIncomingLinks}>
           Retry
         </button>
       {/if}
