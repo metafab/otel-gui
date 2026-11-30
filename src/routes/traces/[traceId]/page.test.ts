@@ -345,6 +345,15 @@ describe(TracePage, () => {
 
   it('keeps span details available when incoming-link lookup fails and supports retry', async () => {
     let incomingAttempts = 0
+    let resolveRetry:
+      | ((response: { ok: boolean; json: () => Promise<unknown> }) => void)
+      | undefined
+    const pendingRetry = new Promise<{
+      ok: boolean
+      json: () => Promise<unknown>
+    }>((resolve) => {
+      resolveRetry = resolve
+    })
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       if (String(input).includes('/incoming-links')) {
         incomingAttempts += 1
@@ -355,7 +364,7 @@ describe(TracePage, () => {
             json: async () => ({}),
           })
         }
-        return Promise.resolve({ ok: true, json: async () => [] })
+        return pendingRetry
       }
       return Promise.resolve({
         ok: true,
@@ -371,12 +380,18 @@ describe(TracePage, () => {
     )
     expect(screen.getAllByText('HTTP GET /checkout').length).toBeGreaterThan(0)
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(
+      await screen.findByText('Loading incoming links…'),
+    ).toBeInTheDocument()
+    expect(incomingAttempts).toBe(2)
+    resolveRetry?.({ ok: true, json: async () => [] })
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: /Incoming links\s*\(0\)/ }),
-      ).toBeInTheDocument()
+        screen.queryByRole('heading', { name: /Incoming links/ }),
+      ).not.toBeInTheDocument()
     })
-    expect(incomingAttempts).toBe(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getAllByText('HTTP GET /checkout').length).toBeGreaterThan(0)
   })
 
   it('enriches outgoing links asynchronously while keeping IDs visible', async () => {
