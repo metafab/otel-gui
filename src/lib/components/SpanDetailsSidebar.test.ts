@@ -334,8 +334,8 @@ describe(SpanDetailsSidebar, () => {
         span: makeSpan({
           links: [
             {
-              traceId: 'linked-trace',
-              spanId: 'linked-span',
+              traceId: 'linked/trace',
+              spanId: 'linked span',
               traceState: '',
               attributes: {},
             },
@@ -345,8 +345,18 @@ describe(SpanDetailsSidebar, () => {
       },
     })
     expect(screen.getByText('Outgoing links (1)')).toBeInTheDocument()
-    expect(screen.getByTitle('Open linked trace')).toBeInTheDocument()
-    expect(screen.getByText('query')).toBeInTheDocument()
+    expect(screen.getByTitle('Open linked trace')).toHaveAttribute(
+      'href',
+      '/traces/linked%2Ftrace',
+    )
+    expect(screen.getByText('query')).toHaveAttribute(
+      'href',
+      '/traces/linked%2Ftrace?spanId=linked%20span',
+    )
+    expect(screen.getByText('linked span')).toHaveAttribute(
+      'href',
+      '/traces/linked%2Ftrace?spanId=linked%20span',
+    )
     expect(screen.getByText('database')).toBeInTheDocument()
   })
 
@@ -372,8 +382,14 @@ describe(SpanDetailsSidebar, () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Target details unavailable: Request failed (500)',
     )
-    expect(screen.getByText('linked-trace')).toBeInTheDocument()
-    expect(screen.getByText('linked-span')).toBeInTheDocument()
+    expect(screen.getByText('linked-trace')).toHaveAttribute(
+      'href',
+      '/traces/linked-trace',
+    )
+    expect(screen.getByText('linked-span')).toHaveAttribute(
+      'href',
+      '/traces/linked-trace?spanId=linked-span',
+    )
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetryOutgoingLinks).toHaveBeenCalledOnce()
   })
@@ -381,8 +397,8 @@ describe(SpanDetailsSidebar, () => {
   it('renders incoming links with source navigation and link attributes', () => {
     const incomingLink: IncomingSpanLink = {
       source: {
-        traceId: 'source-trace',
-        spanId: 'source-span',
+        traceId: 'source/trace',
+        spanId: 'source span',
         name: 'background task',
         serviceName: 'worker',
       },
@@ -425,7 +441,15 @@ describe(SpanDetailsSidebar, () => {
     ).toBeInTheDocument()
     expect(screen.getByText('background task')).toHaveAttribute(
       'href',
-      '/traces/source-trace?spanId=source-span',
+      '/traces/source%2Ftrace?spanId=source%20span',
+    )
+    expect(screen.getByText('source/trace')).toHaveAttribute(
+      'href',
+      '/traces/source%2Ftrace',
+    )
+    expect(screen.getByText('source span')).toHaveAttribute(
+      'href',
+      '/traces/source%2Ftrace?spanId=source%20span',
     )
     expect(screen.getByText('worker')).toBeInTheDocument()
     expect(screen.getByText('vendor=value')).toBeInTheDocument()

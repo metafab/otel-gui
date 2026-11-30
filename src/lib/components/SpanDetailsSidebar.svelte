@@ -543,7 +543,13 @@
           {#if target}
             <div class="link-field">
               <span class="link-label">Target:</span>
-              <span class="link-value">{target.name || 'Unnamed span'}</span>
+              <a
+                href={`/traces/${encodeURIComponent(link.traceId)}?spanId=${encodeURIComponent(link.spanId)}`}
+                class="link-value link-anchor"
+                title="Open target span"
+              >
+                {target.name || 'Unnamed span'}
+              </a>
             </div>
             <div class="link-field">
               <span class="link-label">Service:</span>
@@ -627,7 +633,13 @@
             </div>
             <div class="link-field">
               <span class="link-label">Trace ID:</span>
-              <span class="link-value mono">{incoming.source.traceId}</span>
+              <a
+                href={`/traces/${encodeURIComponent(incoming.source.traceId)}`}
+                class="link-value mono link-anchor"
+                title="Open source trace"
+              >
+                {incoming.source.traceId}
+              </a>
             </div>
             <div class="link-field">
               <span class="link-label">Span ID:</span>
