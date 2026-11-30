@@ -39,7 +39,7 @@ Drop-in replacement for a collector endpoint — point your OTLP exporter at it 
 - **Bulk list actions** — trace and log lists support multi-select export and split delete actions (`Clear All` + `Delete Selected (n)`)
 - **Keyboard navigation** — rich keyboard control: arrow keys for the span tree, `/` to search, `t`/`l`/`m`/`s` to jump to Traces/Logs/Metrics/Service Map tabs, Enter/Space to activate focused rows in the Traces and Logs grids, escape key to clear search and go back to the list, `?` for shortcuts help
 - **Error navigation** — jump between error spans with one key
-- **Span details** — attributes, events with timeline markers, resource attributes, instrumentation scope, span links, correlated logs
+- **Span details** — attributes, events with timeline markers, resource attributes, instrumentation scope, outgoing and incoming span links, correlated logs
 - **Global logs workflow** — browse all logs in a dedicated tab, open full log details, and jump from logs to the owning trace/span
 - **Trace and log counts** — the trace list shows both span and correlated log counts, and trace detail summarizes correlated logs alongside spans/services/depth
 - **Collapse/expand** — hide subtrees in the waterfall for cleaner viewing

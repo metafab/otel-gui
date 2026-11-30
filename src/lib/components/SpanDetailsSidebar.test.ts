@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/svelte'
 import SpanDetailsSidebar from './SpanDetailsSidebar.svelte'
 import type {
+  IncomingSpanLink,
   StoredSpan,
   TraceLogDetail,
   TraceLogListItem,
@@ -342,8 +343,91 @@ describe(SpanDetailsSidebar, () => {
         }),
       },
     })
-    expect(screen.getByText('Links (1)')).toBeInTheDocument()
+    expect(screen.getByText('Outgoing links (1)')).toBeInTheDocument()
     expect(screen.getByTitle('Open linked trace')).toBeInTheDocument()
+  })
+
+  it('renders incoming links with source navigation and link attributes', () => {
+    const incomingLink: IncomingSpanLink = {
+      source: {
+        traceId: 'source-trace',
+        spanId: 'source-span',
+        name: 'background task',
+        serviceName: 'worker',
+      },
+      link: {
+        traceId: 'target-trace',
+        spanId: 'target-span',
+        traceState: 'vendor=value',
+        attributes: { relationship: 'async' },
+      },
+    }
+
+    render(SpanDetailsSidebar, {
+      props: {
+        span: makeSpan({
+          links: [
+            {
+              traceId: 'outgoing-trace',
+              spanId: 'outgoing-span',
+              traceState: '',
+              attributes: {},
+            },
+          ],
+        }),
+        incomingLinks: [incomingLink],
+      },
+    })
+
+    const headings = screen.getAllByRole('heading')
+    const outgoingIndex = headings.findIndex((heading) =>
+      heading.textContent?.includes('Outgoing links'),
+    )
+    const incomingIndex = headings.findIndex((heading) =>
+      heading.textContent?.includes('Incoming links'),
+    )
+
+    expect(outgoingIndex).toBeGreaterThanOrEqual(0)
+    expect(incomingIndex).toBeGreaterThan(outgoingIndex)
+    expect(
+      screen.getByRole('heading', { name: /Incoming links\s*\(1\)/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('background task')).toHaveAttribute(
+      'href',
+      '/traces/source-trace?spanId=source-span',
+    )
+    expect(screen.getByText('worker')).toBeInTheDocument()
+    expect(screen.getByText('vendor=value')).toBeInTheDocument()
+    expect(screen.getByText('relationship')).toBeInTheDocument()
+  })
+
+  it('shows a non-blocking loading state for incoming links', () => {
+    render(SpanDetailsSidebar, {
+      props: { span: makeSpan(), loadingIncomingLinks: true },
+    })
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Loading incoming links',
+    )
+    expect(screen.getByText('HTTP GET /api/users')).toBeInTheDocument()
+  })
+
+  it('shows lookup errors with a retry action', async () => {
+    const onRetryIncomingLinks = vi.fn()
+    render(SpanDetailsSidebar, {
+      props: {
+        span: makeSpan(),
+        incomingLinksError: 'Request failed (500)',
+        onRetryIncomingLinks,
+      },
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Incoming links unavailable: Request failed (500)',
+    )
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetryIncomingLinks).toHaveBeenCalledOnce()
+    expect(screen.getByText('HTTP GET /api/users')).toBeInTheDocument()
   })
 
   // ── Resource section ─────────────────────────────────────────────────────

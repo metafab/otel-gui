@@ -137,10 +137,15 @@ describe(TracePage, () => {
 
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ nodes: [], edges: [] }),
-      }),
+      vi.fn((input: RequestInfo | URL) =>
+        Promise.resolve({
+          ok: true,
+          json: async () =>
+            String(input).includes('/incoming-links')
+              ? []
+              : { nodes: [], edges: [] },
+        }),
+      ),
     )
   })
 
@@ -179,6 +184,196 @@ describe(TracePage, () => {
     })
 
     expect(screen.getByText('1 span found')).toBeInTheDocument()
+  })
+
+  it('loads incoming links asynchronously without blocking trace details', async () => {
+    let resolveIncomingLinks:
+      | ((response: { ok: boolean; json: () => Promise<unknown> }) => void)
+      | undefined
+    const pendingIncomingLinks = new Promise<{
+      ok: boolean
+      json: () => Promise<unknown>
+    }>((resolve) => {
+      resolveIncomingLinks = resolve
+    })
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes('/incoming-links')) return pendingIncomingLinks
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(TracePage)
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading trace…')).not.toBeInTheDocument()
+    })
+    expect(screen.getAllByText('HTTP GET /checkout').length).toBeGreaterThan(0)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Loading incoming links',
+    )
+
+    resolveIncomingLinks?.({
+      ok: true,
+      json: async () => [
+        {
+          source: {
+            traceId: 'source-trace',
+            spanId: 'source-span',
+            name: 'background task',
+            serviceName: 'worker',
+          },
+          link: {
+            traceId: 'trace-nested',
+            spanId: 'root-span',
+            traceState: '',
+            attributes: {},
+          },
+        },
+      ],
+    })
+
+    expect(await screen.findByText('background task')).toBeInTheDocument()
+  })
+
+  it('ignores a stale incoming-link response after selecting another span', async () => {
+    const rootSpan = makeSpan({
+      spanId: 'root-span',
+      name: 'root operation',
+    })
+    const childSpan = makeSpan({
+      spanId: 'child-span',
+      parentSpanId: 'root-span',
+      name: 'child operation',
+    })
+    mockFetchTrace.mockResolvedValue({
+      traceId: 'trace-nested',
+      rootSpanName: rootSpan.name,
+      serviceName: 'checkout-service',
+      startTimeUnixNano: rootSpan.startTimeUnixNano,
+      endTimeUnixNano: childSpan.endTimeUnixNano,
+      updatedAt: Date.now(),
+      spanCount: 2,
+      hasError: false,
+      spans: {
+        [rootSpan.spanId]: rootSpan,
+        [childSpan.spanId]: childSpan,
+      },
+    })
+
+    let resolveRootLinks:
+      | ((response: { ok: boolean; json: () => Promise<unknown> }) => void)
+      | undefined
+    const pendingRootLinks = new Promise<{
+      ok: boolean
+      json: () => Promise<unknown>
+    }>((resolve) => {
+      resolveRootLinks = resolve
+    })
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/spans/root-span/incoming-links')) {
+        return pendingRootLinks
+      }
+      if (url.includes('/incoming-links')) {
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { container } = render(TracePage)
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Loading incoming links',
+      )
+    })
+
+    const childRow = container.querySelector(
+      '[data-span-id="child-span"] .waterfall-row',
+    )
+    expect(childRow).toBeTruthy()
+    await fireEvent.click(childRow!)
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes('/spans/child-span/incoming-links'),
+        ),
+      ).toBe(true)
+    })
+    const rootFetch = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/spans/root-span/incoming-links'),
+    )
+    expect(rootFetch?.[1]?.signal?.aborted).toBe(true)
+
+    resolveRootLinks?.({
+      ok: true,
+      json: async () => [
+        {
+          source: {
+            traceId: 'old-trace',
+            spanId: 'old-span',
+            name: 'stale background task',
+            serviceName: 'worker',
+          },
+          link: {
+            traceId: 'trace-nested',
+            spanId: 'root-span',
+            traceState: '',
+            attributes: {},
+          },
+        },
+      ],
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('stale background task'),
+      ).not.toBeInTheDocument()
+    })
+    expect(screen.getAllByText('child operation').length).toBeGreaterThan(0)
+  })
+
+  it('keeps span details available when incoming-link lookup fails and supports retry', async () => {
+    let incomingAttempts = 0
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes('/incoming-links')) {
+        incomingAttempts += 1
+        if (incomingAttempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 503,
+            json: async () => ({}),
+          })
+        }
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(TracePage)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Incoming links unavailable: Request failed (503)',
+    )
+    expect(screen.getAllByText('HTTP GET /checkout').length).toBeGreaterThan(0)
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Incoming links\s*\(0\)/ }),
+      ).toBeInTheDocument()
+    })
+    expect(incomingAttempts).toBe(2)
   })
 
   it('allows favoriting the trace from its detail page', async () => {

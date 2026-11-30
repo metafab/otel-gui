@@ -18,6 +18,7 @@
   import { formatDuration } from '#lib/utils/time.js'
 
   import type {
+    IncomingSpanLink,
     ServiceMapData,
     SpanTreeNode,
     StoredTrace,
@@ -42,6 +43,10 @@
   let spanTreeRoot = $state<SpanTreeNode[]>([]) // Tree structure with collapse state
   let spanTree = $state<SpanTreeNode[]>([]) // Flattened view for rendering
   let selectedSpanId = $state<string | null>(null)
+  let incomingLinks = $state<IncomingSpanLink[]>([])
+  let isLoadingIncomingLinks = $state(false)
+  let incomingLinksError = $state<string | null>(null)
+  let incomingLinksRetryCount = $state(0)
   let selectedLogId = $state<string | null>(null)
   let logDetailsById = $state<Record<string, TraceLogDetail>>({})
   let loadingLogDetailById = $state<Record<string, boolean>>({})
@@ -86,6 +91,63 @@
       !!liveTraceSummary &&
       liveTraceSummary.updatedAt > trace.updatedAt,
   )
+
+  $effect(() => {
+    const currentTraceId = traceId
+    const currentSpanId = selectedSpanId
+    const currentTrace = trace
+    const retryCount = incomingLinksRetryCount
+
+    if (
+      !currentTraceId ||
+      !currentSpanId ||
+      !currentTrace?.spans.has(currentSpanId)
+    ) {
+      incomingLinks = []
+      isLoadingIncomingLinks = false
+      incomingLinksError = null
+      return
+    }
+
+    const controller = new AbortController()
+    incomingLinks = []
+    isLoadingIncomingLinks = true
+    incomingLinksError = null
+    const cache: RequestCache = retryCount > 0 ? 'no-store' : 'default'
+
+    void fetch(
+      `/api/traces/${encodeURIComponent(currentTraceId)}/spans/${encodeURIComponent(currentSpanId)}/incoming-links`,
+      { signal: controller.signal, cache },
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Request failed (${response.status})`)
+        }
+        return (await response.json()) as IncomingSpanLink[]
+      })
+      .then((links) => {
+        if (!controller.signal.aborted) {
+          incomingLinks = links
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          incomingLinksError =
+            cause instanceof Error ? cause.message : 'Unknown error'
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          isLoadingIncomingLinks = false
+        }
+      })
+
+    return () => controller.abort()
+  })
+
+  function retryIncomingLinks() {
+    incomingLinksRetryCount += 1
+  }
 
   function openFullscreen(key: string, formatted: string) {
     fullscreenAttr = { key, value: formatted }
@@ -1461,6 +1523,10 @@
                 onSelectLog={handleLogSelect}
                 onOpenLogDetail={handleOpenLogDetail}
                 onFullscreen={openFullscreen}
+                {incomingLinks}
+                loadingIncomingLinks={isLoadingIncomingLinks}
+                {incomingLinksError}
+                onRetryIncomingLinks={retryIncomingLinks}
                 highlightedEventIndex={selectedEventIndex}
                 searchQuery={spanSearchQuery}
                 allSpanIds={trace.spans}

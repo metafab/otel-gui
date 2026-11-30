@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {
+    IncomingSpanLink,
     StoredSpan,
     TraceLogDetail,
     TraceLogListItem,
@@ -43,6 +44,10 @@
     searchQuery?: string
     /** All span IDs in the current trace, used to detect orphan spans. */
     allSpanIds?: Map<string, StoredSpan>
+    incomingLinks?: IncomingSpanLink[]
+    loadingIncomingLinks?: boolean
+    incomingLinksError?: string | null
+    onRetryIncomingLinks?: () => void
   }
 
   let {
@@ -59,6 +64,10 @@
     highlightedEventIndex = null,
     searchQuery = '',
     allSpanIds,
+    incomingLinks = [],
+    loadingIncomingLinks = false,
+    incomingLinksError = null,
+    onRetryIncomingLinks,
   }: Props = $props()
 
   const normalizedSearchQuery = $derived(searchQuery.trim().toLowerCase())
@@ -502,10 +511,10 @@
     {/if}
   {/if}
 
-  <!-- Links -->
+  <!-- Outgoing links -->
   {#if span.links.length > 0}
     <div class="section-divider"></div>
-    <h4 class="section-title">Links ({span.links.length})</h4>
+    <h4 class="section-title">Outgoing links ({span.links.length})</h4>
     {#each span.links as link}
       <div class="link-item">
         <div class="link-info">
@@ -539,6 +548,76 @@
         {#if Object.keys(link.attributes).length > 0}
           <div class="link-attributes">
             {#each Object.entries(link.attributes).sort( ([a], [b]) => a.localeCompare(b) ) as [key, value]}
+              <AttributeItem attrKey={key} {value} {onFullscreen} />
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/each}
+  {/if}
+
+  <!-- Incoming links -->
+  <div class="section-divider"></div>
+  <h4 class="section-title">
+    Incoming links{#if !loadingIncomingLinks && !incomingLinksError}
+      ({incomingLinks.length})
+    {/if}
+  </h4>
+  {#if loadingIncomingLinks}
+    <p class="incoming-links-status" role="status">Loading incoming links…</p>
+  {:else if incomingLinksError}
+    <div class="incoming-links-error" role="alert">
+      <span>Incoming links unavailable: {incomingLinksError}</span>
+      {#if onRetryIncomingLinks}
+        <button class="incoming-links-retry" onclick={onRetryIncomingLinks}>
+          Retry
+        </button>
+      {/if}
+    </div>
+  {:else if incomingLinks.length === 0}
+    <p class="incoming-links-status">No incoming links found.</p>
+  {:else}
+    {#each incomingLinks as incoming}
+      <div class="link-item">
+        <div class="link-info">
+          <div class="link-field">
+            <span class="link-label">Source:</span>
+            <a
+              href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
+              class="link-value link-anchor"
+              title="Open source span"
+            >
+              {incoming.source.name || 'Unnamed span'}
+            </a>
+          </div>
+          <div class="link-field">
+            <span class="link-label">Service:</span>
+            <span class="link-value">{incoming.source.serviceName}</span>
+          </div>
+          <div class="link-field">
+            <span class="link-label">Trace ID:</span>
+            <span class="link-value mono">{incoming.source.traceId}</span>
+          </div>
+          <div class="link-field">
+            <span class="link-label">Span ID:</span>
+            <a
+              href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
+              class="link-value mono link-anchor"
+              title="Open source trace and select span"
+            >
+              {incoming.source.spanId}
+            </a>
+          </div>
+          {#if incoming.link.traceState}
+            <div class="link-field">
+              <span class="link-label">State:</span>
+              <span class="link-value">{incoming.link.traceState}</span>
+            </div>
+          {/if}
+        </div>
+        {#if Object.keys(incoming.link.attributes).length > 0}
+          <div class="link-attributes">
+            {#each Object.entries(incoming.link.attributes).sort( ([a], [b]) => a.localeCompare(b) ) as [key, value]}
               <AttributeItem attrKey={key} {value} {onFullscreen} />
             {/each}
           </div>
@@ -1223,6 +1302,29 @@
     margin-left: 0.5rem;
     padding-top: 0.5rem;
     border-top: 1px solid var(--border);
+  }
+
+  .incoming-links-status {
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+  }
+
+  .incoming-links-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+  }
+
+  .incoming-links-retry {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.25rem 0.5rem;
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+    cursor: pointer;
   }
 
   .attributes {

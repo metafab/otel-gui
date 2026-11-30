@@ -3,6 +3,7 @@
 // Shared types — canonical source is @otel-gui/core
 import type {
   StoredLog,
+  SpanLink,
   StoredSpan,
   StoredTrace,
   ServiceMapData,
@@ -60,6 +61,16 @@ export interface TraceLogListItem extends LogListItem {
 
 export interface TraceLogDetail extends StoredLog {
   id: string
+}
+
+export interface IncomingSpanLink {
+  source: {
+    traceId: string
+    spanId: string
+    name: string
+    serviceName: string
+  }
+  link: SpanLink
 }
 
 export interface TraceListItem {

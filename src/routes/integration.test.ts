@@ -5,6 +5,7 @@ import {
   DELETE as deleteTraces,
 } from './api/traces/+server'
 import { GET as getTrace } from './api/traces/[traceId]/+server'
+import { GET as getIncomingSpanLinks } from './api/traces/[traceId]/spans/[spanId]/incoming-links/+server'
 import { GET as exportTrace } from './api/traces/[traceId]/export/+server'
 import { POST as exportFilteredTraces } from './api/traces/export/+server'
 import { POST as previewTraceImport } from './api/traces/import/preview/+server'
@@ -535,6 +536,168 @@ describe('GET /api/traces/:traceId', () => {
     const response = await getTrace({ params: { traceId } } as any)
     const trace = await response.json()
     expect(trace.rootSpanName).toBe('GET /')
+  })
+})
+
+describe('GET /api/traces/:traceId/spans/:spanId/incoming-links', () => {
+  it('finds matching links from other retained traces', async () => {
+    traceStore.ingestSpans([
+      {
+        resource: {
+          attributes: [
+            { key: 'service.name', value: { stringValue: 'frontend' } },
+          ],
+        },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'target-trace',
+                spanId: 'target-span',
+                name: 'request',
+                startTimeUnixNano: '100',
+                endTimeUnixNano: '200',
+                links: [],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        resource: {
+          attributes: [
+            { key: 'service.name', value: { stringValue: 'worker' } },
+          ],
+        },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'source-trace',
+                spanId: 'source-span',
+                name: 'background task',
+                startTimeUnixNano: '300',
+                endTimeUnixNano: '400',
+                links: [
+                  {
+                    traceId: 'target-trace',
+                    spanId: 'target-span',
+                    traceState: 'vendor=value',
+                    attributes: [
+                      { key: 'relationship', value: { stringValue: 'async' } },
+                    ],
+                  },
+                  {
+                    traceId: 'other-trace',
+                    spanId: 'other-span',
+                    traceState: '',
+                    attributes: [],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ])
+
+    const response = await getIncomingSpanLinks({
+      params: { traceId: 'target-trace', spanId: 'target-span' },
+    } as any)
+    const incomingLinks = await response.json()
+
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(incomingLinks).toHaveLength(1)
+    expect(incomingLinks[0]).toMatchObject({
+      source: {
+        traceId: 'source-trace',
+        spanId: 'source-span',
+        name: 'background task',
+        serviceName: 'worker',
+      },
+      link: {
+        traceId: 'target-trace',
+        spanId: 'target-span',
+        traceState: 'vendor=value',
+        attributes: { relationship: 'async' },
+      },
+    })
+  })
+
+  it('returns 404 for unknown traces and spans', async () => {
+    await expect(
+      getIncomingSpanLinks({
+        params: { traceId: 'missing-trace', spanId: 'missing-span' },
+      } as any),
+    ).rejects.toMatchObject({ status: 404 })
+
+    traceStore.ingestSpans([
+      {
+        resource: {},
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'known-trace',
+                spanId: 'known-span',
+                name: 'known span',
+                startTimeUnixNano: '100',
+                endTimeUnixNano: '200',
+                links: [],
+              },
+            ],
+          },
+        ],
+      },
+    ])
+    await expect(
+      getIncomingSpanLinks({
+        params: { traceId: 'known-trace', spanId: 'missing-span' },
+      } as any),
+    ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('yields to the event loop while scanning large traces', async () => {
+    const spans = [
+      {
+        traceId: 'large-trace',
+        spanId: 'target-span',
+        name: 'target',
+        startTimeUnixNano: '100',
+        endTimeUnixNano: '200',
+        links: [],
+      },
+      ...Array.from({ length: 251 }, (_, index) => ({
+        traceId: 'large-trace',
+        spanId: `source-${index}`,
+        name: 'source',
+        startTimeUnixNano: '300',
+        endTimeUnixNano: '400',
+        links: [],
+      })),
+    ]
+    traceStore.ingestSpans([{ resource: {}, scopeSpans: [{ spans }] }])
+
+    let responseCompleted = false
+    let eventLoopTurnObserved = false
+    const eventLoopTurn = new Promise<void>((resolve) => {
+      setImmediate(() => {
+        eventLoopTurnObserved = true
+        resolve()
+      })
+    })
+    const responsePromise = Promise.resolve(
+      getIncomingSpanLinks({
+        params: { traceId: 'large-trace', spanId: 'target-span' },
+      } as any),
+    ).finally(() => {
+      responseCompleted = true
+    })
+
+    await eventLoopTurn
+    expect(eventLoopTurnObserved).toBe(true)
+    expect(responseCompleted).toBe(false)
+    await responsePromise
   })
 })
 
