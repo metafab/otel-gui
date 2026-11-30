@@ -19,6 +19,8 @@
 
   import type {
     IncomingSpanLink,
+    OutgoingSpanLinkTarget,
+    OutgoingSpanLinkTargets,
     ServiceMapData,
     SpanTreeNode,
     StoredTrace,
@@ -47,6 +49,10 @@
   let isLoadingIncomingLinks = $state(false)
   let incomingLinksError = $state<string | null>(null)
   let incomingLinksRetryCount = $state(0)
+  let outgoingLinkTargets = $state<OutgoingSpanLinkTargets>([])
+  let isLoadingOutgoingLinks = $state(false)
+  let outgoingLinksError = $state<string | null>(null)
+  let outgoingLinksRetryCount = $state(0)
   let selectedLogId = $state<string | null>(null)
   let logDetailsById = $state<Record<string, TraceLogDetail>>({})
   let loadingLogDetailById = $state<Record<string, boolean>>({})
@@ -147,6 +153,73 @@
 
   function retryIncomingLinks() {
     incomingLinksRetryCount += 1
+  }
+
+  $effect(() => {
+    const currentTraceId = traceId
+    const currentSpanId = selectedSpanId
+    const currentTrace = trace
+    const retryCount = outgoingLinksRetryCount
+    const currentSpan = currentTrace?.spans.get(currentSpanId ?? '')
+
+    if (!currentTraceId || !currentSpanId || !currentSpan?.links.length) {
+      outgoingLinkTargets = []
+      isLoadingOutgoingLinks = false
+      outgoingLinksError = null
+      return
+    }
+
+    const controller = new AbortController()
+    outgoingLinkTargets = []
+    isLoadingOutgoingLinks = true
+    outgoingLinksError = null
+    const cache: RequestCache = retryCount > 0 ? 'no-store' : 'default'
+
+    void fetch(
+      `/api/traces/${encodeURIComponent(currentTraceId)}/spans/${encodeURIComponent(currentSpanId)}/outgoing-links`,
+      { signal: controller.signal, cache },
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Request failed (${response.status})`)
+        }
+        return (await response.json()) as OutgoingSpanLinkTarget[]
+      })
+      .then((targets) => {
+        if (!controller.signal.aborted) {
+          const targetsBySpan = new Map(
+            targets.map((target) => [
+              JSON.stringify([target.traceId, target.spanId]),
+              target,
+            ]),
+          )
+          outgoingLinkTargets = currentSpan.links.map((link) => {
+            const target = targetsBySpan.get(
+              JSON.stringify([link.traceId, link.spanId]),
+            )
+            return target
+              ? { name: target.name, serviceName: target.serviceName }
+              : null
+          })
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          outgoingLinksError =
+            cause instanceof Error ? cause.message : 'Unknown error'
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          isLoadingOutgoingLinks = false
+        }
+      })
+
+    return () => controller.abort()
+  })
+
+  function retryOutgoingLinks() {
+    outgoingLinksRetryCount += 1
   }
 
   function openFullscreen(key: string, formatted: string) {
@@ -1527,6 +1600,10 @@
                 loadingIncomingLinks={isLoadingIncomingLinks}
                 {incomingLinksError}
                 onRetryIncomingLinks={retryIncomingLinks}
+                {outgoingLinkTargets}
+                loadingOutgoingLinks={isLoadingOutgoingLinks}
+                {outgoingLinksError}
+                onRetryOutgoingLinks={retryOutgoingLinks}
                 highlightedEventIndex={selectedEventIndex}
                 searchQuery={spanSearchQuery}
                 allSpanIds={trace.spans}

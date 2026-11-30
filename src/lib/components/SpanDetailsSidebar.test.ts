@@ -341,10 +341,41 @@ describe(SpanDetailsSidebar, () => {
             },
           ],
         }),
+        outgoingLinkTargets: [{ name: 'query', serviceName: 'database' }],
       },
     })
     expect(screen.getByText('Outgoing links (1)')).toBeInTheDocument()
     expect(screen.getByTitle('Open linked trace')).toBeInTheDocument()
+    expect(screen.getByText('query')).toBeInTheDocument()
+    expect(screen.getByText('database')).toBeInTheDocument()
+  })
+
+  it('keeps outgoing link IDs visible when target lookup fails', async () => {
+    const onRetryOutgoingLinks = vi.fn()
+    render(SpanDetailsSidebar, {
+      props: {
+        span: makeSpan({
+          links: [
+            {
+              traceId: 'linked-trace',
+              spanId: 'linked-span',
+              traceState: '',
+              attributes: {},
+            },
+          ],
+        }),
+        outgoingLinksError: 'Request failed (500)',
+        onRetryOutgoingLinks,
+      },
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Target details unavailable: Request failed (500)',
+    )
+    expect(screen.getByText('linked-trace')).toBeInTheDocument()
+    expect(screen.getByText('linked-span')).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(onRetryOutgoingLinks).toHaveBeenCalledOnce()
   })
 
   it('renders incoming links with source navigation and link attributes', () => {

@@ -140,10 +140,13 @@ describe(TracePage, () => {
       vi.fn((input: RequestInfo | URL) =>
         Promise.resolve({
           ok: true,
-          json: async () =>
-            String(input).includes('/incoming-links')
+          json: async () => {
+            const url = String(input)
+            return url.includes('/incoming-links') ||
+              url.includes('/outgoing-links')
               ? []
-              : { nodes: [], edges: [] },
+              : { nodes: [], edges: [] }
+          },
         }),
       ),
     )
@@ -374,6 +377,309 @@ describe(TracePage, () => {
       ).toBeInTheDocument()
     })
     expect(incomingAttempts).toBe(2)
+  })
+
+  it('enriches outgoing links asynchronously while keeping IDs visible', async () => {
+    const rootSpan = makeSpan({
+      spanId: 'root-span',
+      name: 'root operation',
+      links: [
+        {
+          traceId: 'target-trace',
+          spanId: 'target-span',
+          traceState: '',
+          attributes: {},
+        },
+      ],
+    })
+    mockFetchTrace.mockResolvedValue({
+      traceId: 'trace-nested',
+      rootSpanName: rootSpan.name,
+      serviceName: 'checkout-service',
+      startTimeUnixNano: rootSpan.startTimeUnixNano,
+      endTimeUnixNano: rootSpan.endTimeUnixNano,
+      updatedAt: Date.now(),
+      spanCount: 1,
+      hasError: false,
+      spans: { [rootSpan.spanId]: rootSpan },
+    })
+
+    let resolveOutgoingLinks:
+      | ((response: { ok: boolean; json: () => Promise<unknown> }) => void)
+      | undefined
+    const pendingOutgoingLinks = new Promise<{
+      ok: boolean
+      json: () => Promise<unknown>
+    }>((resolve) => {
+      resolveOutgoingLinks = resolve
+    })
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/outgoing-links')) return pendingOutgoingLinks
+      if (url.includes('/incoming-links')) {
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(TracePage)
+
+    await waitFor(() => {
+      expect(screen.queryByText('Loading trace…')).not.toBeInTheDocument()
+    })
+    expect(screen.getByTitle('Open linked trace')).toHaveTextContent(
+      'target-trace',
+    )
+    expect(
+      screen.getByTitle('Open linked trace and select span'),
+    ).toHaveTextContent('target-span')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Resolving linked spans',
+    )
+
+    resolveOutgoingLinks?.({
+      ok: true,
+      json: async () => [
+        {
+          traceId: 'target-trace',
+          spanId: 'target-span',
+          name: 'target query',
+          serviceName: 'database',
+        },
+      ],
+    })
+
+    expect(await screen.findByText('target query')).toBeInTheDocument()
+    expect(screen.getByText('database')).toBeInTheDocument()
+  })
+
+  it('matches resolved targets to the links in the displayed span snapshot', async () => {
+    const rootSpan = makeSpan({
+      spanId: 'root-span',
+      name: 'root operation',
+      links: [
+        {
+          traceId: 'displayed-target-trace',
+          spanId: 'displayed-target-span',
+          traceState: '',
+          attributes: {},
+        },
+      ],
+    })
+    mockFetchTrace.mockResolvedValue({
+      traceId: 'trace-nested',
+      rootSpanName: rootSpan.name,
+      serviceName: 'checkout-service',
+      startTimeUnixNano: rootSpan.startTimeUnixNano,
+      endTimeUnixNano: rootSpan.endTimeUnixNano,
+      updatedAt: Date.now(),
+      spanCount: 1,
+      hasError: false,
+      spans: { [rootSpan.spanId]: rootSpan },
+    })
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/outgoing-links')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            {
+              traceId: 'new-server-target-trace',
+              spanId: 'new-server-target-span',
+              name: 'new server target',
+              serviceName: 'new service',
+            },
+          ],
+        })
+      }
+      if (url.includes('/incoming-links')) {
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(TracePage)
+
+    expect(
+      await screen.findByText('displayed-target-trace'),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('new server target')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('displayed-target-span')).toBeInTheDocument()
+  })
+
+  it('ignores a stale outgoing-link response after selecting another span', async () => {
+    const rootSpan = makeSpan({
+      spanId: 'root-span',
+      name: 'root operation',
+      links: [
+        {
+          traceId: 'target-trace',
+          spanId: 'target-span',
+          traceState: '',
+          attributes: {},
+        },
+      ],
+    })
+    const childSpan = makeSpan({
+      spanId: 'child-span',
+      parentSpanId: 'root-span',
+      name: 'child operation',
+    })
+    mockFetchTrace.mockResolvedValue({
+      traceId: 'trace-nested',
+      rootSpanName: rootSpan.name,
+      serviceName: 'checkout-service',
+      startTimeUnixNano: rootSpan.startTimeUnixNano,
+      endTimeUnixNano: childSpan.endTimeUnixNano,
+      updatedAt: Date.now(),
+      spanCount: 2,
+      hasError: false,
+      spans: {
+        [rootSpan.spanId]: rootSpan,
+        [childSpan.spanId]: childSpan,
+      },
+    })
+
+    let resolveRootLinks:
+      | ((response: { ok: boolean; json: () => Promise<unknown> }) => void)
+      | undefined
+    const pendingRootLinks = new Promise<{
+      ok: boolean
+      json: () => Promise<unknown>
+    }>((resolve) => {
+      resolveRootLinks = resolve
+    })
+    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/spans/root-span/outgoing-links')) {
+        return pendingRootLinks
+      }
+      if (url.includes('/incoming-links')) {
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { container } = render(TracePage)
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Resolving linked spans',
+      )
+    })
+
+    const childRow = container.querySelector(
+      '[data-span-id="child-span"] .waterfall-row',
+    )
+    expect(childRow).toBeTruthy()
+    await fireEvent.click(childRow!)
+
+    const rootFetch = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/spans/root-span/outgoing-links'),
+    )
+    expect(rootFetch?.[1]?.signal?.aborted).toBe(true)
+
+    resolveRootLinks?.({
+      ok: true,
+      json: async () => [
+        {
+          traceId: 'target-trace',
+          spanId: 'target-span',
+          name: 'stale target',
+          serviceName: 'stale service',
+        },
+      ],
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText('stale target')).not.toBeInTheDocument()
+    })
+    expect(screen.getAllByText('child operation').length).toBeGreaterThan(0)
+  })
+
+  it('keeps outgoing link IDs available when target lookup fails and supports retry', async () => {
+    const rootSpan = makeSpan({
+      spanId: 'root-span',
+      name: 'root operation',
+      links: [
+        {
+          traceId: 'target-trace',
+          spanId: 'target-span',
+          traceState: '',
+          attributes: {},
+        },
+      ],
+    })
+    mockFetchTrace.mockResolvedValue({
+      traceId: 'trace-nested',
+      rootSpanName: rootSpan.name,
+      serviceName: 'checkout-service',
+      startTimeUnixNano: rootSpan.startTimeUnixNano,
+      endTimeUnixNano: rootSpan.endTimeUnixNano,
+      updatedAt: Date.now(),
+      spanCount: 1,
+      hasError: false,
+      spans: { [rootSpan.spanId]: rootSpan },
+    })
+
+    let outgoingAttempts = 0
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/outgoing-links')) {
+        outgoingAttempts += 1
+        if (outgoingAttempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 503,
+            json: async () => ({}),
+          })
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => [
+            {
+              traceId: 'target-trace',
+              spanId: 'target-span',
+              name: 'target query',
+              serviceName: 'database',
+            },
+          ],
+        })
+      }
+      if (url.includes('/incoming-links')) {
+        return Promise.resolve({ ok: true, json: async () => [] })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ nodes: [], edges: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(TracePage)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Target details unavailable: Request failed (503)',
+    )
+    expect(screen.getByText('target-trace')).toBeInTheDocument()
+    expect(screen.getByText('target-span')).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('target query')).toBeInTheDocument()
+    expect(outgoingAttempts).toBe(2)
   })
 
   it('allows favoriting the trace from its detail page', async () => {

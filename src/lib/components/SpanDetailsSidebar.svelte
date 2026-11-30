@@ -1,6 +1,7 @@
 <script lang="ts">
   import type {
     IncomingSpanLink,
+    OutgoingSpanLinkTargets,
     StoredSpan,
     TraceLogDetail,
     TraceLogListItem,
@@ -48,6 +49,10 @@
     loadingIncomingLinks?: boolean
     incomingLinksError?: string | null
     onRetryIncomingLinks?: () => void
+    outgoingLinkTargets?: OutgoingSpanLinkTargets
+    loadingOutgoingLinks?: boolean
+    outgoingLinksError?: string | null
+    onRetryOutgoingLinks?: () => void
   }
 
   let {
@@ -68,6 +73,10 @@
     loadingIncomingLinks = false,
     incomingLinksError = null,
     onRetryIncomingLinks,
+    outgoingLinkTargets = [],
+    loadingOutgoingLinks = false,
+    outgoingLinksError = null,
+    onRetryOutgoingLinks,
   }: Props = $props()
 
   const normalizedSearchQuery = $derived(searchQuery.trim().toLowerCase())
@@ -515,9 +524,37 @@
   {#if span.links.length > 0}
     <div class="section-divider"></div>
     <h4 class="section-title">Outgoing links ({span.links.length})</h4>
-    {#each span.links as link}
+    {#if loadingOutgoingLinks}
+      <p class="outgoing-links-status" role="status">
+        Resolving linked spans…
+      </p>
+    {:else if outgoingLinksError}
+      <div class="span-link-lookup-error" role="alert">
+        <span>Target details unavailable: {outgoingLinksError}</span>
+        {#if onRetryOutgoingLinks}
+          <button
+            class="span-link-lookup-retry"
+            onclick={onRetryOutgoingLinks}
+          >
+            Retry
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#each span.links as link, index}
+      {@const target = outgoingLinkTargets[index] ?? null}
       <div class="link-item">
         <div class="link-info">
+          {#if target}
+            <div class="link-field">
+              <span class="link-label">Target:</span>
+              <span class="link-value">{target.name || 'Unnamed span'}</span>
+            </div>
+            <div class="link-field">
+              <span class="link-label">Service:</span>
+              <span class="link-value">{target.serviceName}</span>
+            </div>
+          {/if}
           <div class="link-field">
             <span class="link-label">Trace ID:</span>
             <a
@@ -566,10 +603,13 @@
   {#if loadingIncomingLinks}
     <p class="incoming-links-status" role="status">Loading incoming links…</p>
   {:else if incomingLinksError}
-    <div class="incoming-links-error" role="alert">
+    <div class="span-link-lookup-error" role="alert">
       <span>Incoming links unavailable: {incomingLinksError}</span>
       {#if onRetryIncomingLinks}
-        <button class="incoming-links-retry" onclick={onRetryIncomingLinks}>
+        <button
+          class="span-link-lookup-retry"
+          onclick={onRetryIncomingLinks}
+        >
           Retry
         </button>
       {/if}
@@ -1309,7 +1349,12 @@
     font-size: 0.8125rem;
   }
 
-  .incoming-links-error {
+  .outgoing-links-status {
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+  }
+
+  .span-link-lookup-error {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1318,7 +1363,7 @@
     font-size: 0.8125rem;
   }
 
-  .incoming-links-retry {
+  .span-link-lookup-retry {
     border: 1px solid var(--border);
     border-radius: 4px;
     padding: 0.25rem 0.5rem;

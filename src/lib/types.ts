@@ -73,6 +73,19 @@ export interface IncomingSpanLink {
   link: SpanLink
 }
 
+export interface OutgoingSpanLinkTarget {
+  traceId: string
+  spanId: string
+  name: string
+  serviceName: string
+}
+
+/** Metadata aligned with displayed StoredSpan.links; null means unresolved. */
+export type OutgoingSpanLinkTargets = Array<Pick<
+  OutgoingSpanLinkTarget,
+  'name' | 'serviceName'
+> | null>
+
 export interface TraceListItem {
   traceId: string
   rootSpanName: string

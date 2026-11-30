@@ -6,6 +6,7 @@ import {
 } from './api/traces/+server'
 import { GET as getTrace } from './api/traces/[traceId]/+server'
 import { GET as getIncomingSpanLinks } from './api/traces/[traceId]/spans/[spanId]/incoming-links/+server'
+import { GET as getOutgoingSpanLinks } from './api/traces/[traceId]/spans/[spanId]/outgoing-links/+server'
 import { GET as exportTrace } from './api/traces/[traceId]/export/+server'
 import { POST as exportFilteredTraces } from './api/traces/export/+server'
 import { POST as previewTraceImport } from './api/traces/import/preview/+server'
@@ -696,6 +697,130 @@ describe('GET /api/traces/:traceId/spans/:spanId/incoming-links', () => {
 
     await eventLoopTurn
     expect(eventLoopTurnObserved).toBe(true)
+    expect(responseCompleted).toBe(false)
+    await responsePromise
+  })
+})
+
+describe('GET /api/traces/:traceId/spans/:spanId/outgoing-links', () => {
+  it('resolves retained targets and omits targets that are not retained', async () => {
+    traceStore.ingestSpans([
+      {
+        resource: {
+          attributes: [
+            { key: 'service.name', value: { stringValue: 'database' } },
+          ],
+        },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'target-trace',
+                spanId: 'target-span',
+                name: 'query',
+                startTimeUnixNano: '100',
+                endTimeUnixNano: '200',
+                links: [],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        resource: {},
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'source-trace',
+                spanId: 'source-span',
+                name: 'request',
+                startTimeUnixNano: '300',
+                endTimeUnixNano: '400',
+                links: [
+                  {
+                    traceId: 'target-trace',
+                    spanId: 'target-span',
+                    traceState: '',
+                    attributes: [],
+                  },
+                  {
+                    traceId: 'missing-trace',
+                    spanId: 'missing-span',
+                    traceState: '',
+                    attributes: [],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ])
+
+    const response = await getOutgoingSpanLinks({
+      params: { traceId: 'source-trace', spanId: 'source-span' },
+    } as any)
+
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    await expect(response.json()).resolves.toEqual([
+      {
+        traceId: 'target-trace',
+        spanId: 'target-span',
+        name: 'query',
+        serviceName: 'database',
+      },
+    ])
+  })
+
+  it('returns 404 for an unknown source span', async () => {
+    await expect(
+      getOutgoingSpanLinks({
+        params: { traceId: 'missing-trace', spanId: 'missing-span' },
+      } as any),
+    ).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('yields to the event loop while resolving many outgoing links', async () => {
+    const links = Array.from({ length: 251 }, (_, index) => ({
+      traceId: `missing-trace-${index}`,
+      spanId: `missing-span-${index}`,
+      traceState: '',
+      attributes: [],
+    }))
+    traceStore.ingestSpans([
+      {
+        resource: {},
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: 'source-trace',
+                spanId: 'source-span',
+                name: 'request',
+                startTimeUnixNano: '100',
+                endTimeUnixNano: '200',
+                links,
+              },
+            ],
+          },
+        ],
+      },
+    ])
+
+    let responseCompleted = false
+    const eventLoopTurn = new Promise<void>((resolve) => {
+      setImmediate(resolve)
+    })
+    const responsePromise = Promise.resolve(
+      getOutgoingSpanLinks({
+        params: { traceId: 'source-trace', spanId: 'source-span' },
+      } as any),
+    ).finally(() => {
+      responseCompleted = true
+    })
+
+    await eventLoopTurn
     expect(responseCompleted).toBe(false)
     await responsePromise
   })
