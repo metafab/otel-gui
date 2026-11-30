@@ -589,73 +589,73 @@
   {/if}
 
   <!-- Incoming links -->
-  <div class="section-divider"></div>
-  <h4 class="section-title">
-    Incoming links{#if !loadingIncomingLinks && !incomingLinksError}
-      ({incomingLinks.length})
-    {/if}
-  </h4>
-  {#if loadingIncomingLinks}
-    <p class="incoming-links-status" role="status">Loading incoming links…</p>
-  {:else if incomingLinksError}
-    <div class="span-link-lookup-error" role="alert">
-      <span>Incoming links unavailable: {incomingLinksError}</span>
-      {#if onRetryIncomingLinks}
-        <button class="span-link-lookup-retry" onclick={onRetryIncomingLinks}>
-          Retry
-        </button>
+  {#if loadingIncomingLinks || incomingLinksError || incomingLinks.length > 0}
+    <div class="section-divider"></div>
+    <h4 class="section-title">
+      Incoming links{#if !loadingIncomingLinks && !incomingLinksError}
+        ({incomingLinks.length})
       {/if}
-    </div>
-  {:else if incomingLinks.length === 0}
-    <p class="incoming-links-status">No incoming links found.</p>
-  {:else}
-    {#each incomingLinks as incoming}
-      <div class="link-item">
-        <div class="link-info">
-          <div class="link-field">
-            <span class="link-label">Source:</span>
-            <a
-              href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
-              class="link-value link-anchor"
-              title="Open source span"
-            >
-              {incoming.source.name || 'Unnamed span'}
-            </a>
-          </div>
-          <div class="link-field">
-            <span class="link-label">Service:</span>
-            <span class="link-value">{incoming.source.serviceName}</span>
-          </div>
-          <div class="link-field">
-            <span class="link-label">Trace ID:</span>
-            <span class="link-value mono">{incoming.source.traceId}</span>
-          </div>
-          <div class="link-field">
-            <span class="link-label">Span ID:</span>
-            <a
-              href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
-              class="link-value mono link-anchor"
-              title="Open source trace and select span"
-            >
-              {incoming.source.spanId}
-            </a>
-          </div>
-          {#if incoming.link.traceState}
+    </h4>
+    {#if loadingIncomingLinks}
+      <p class="incoming-links-status" role="status">Loading incoming links…</p>
+    {:else if incomingLinksError}
+      <div class="span-link-lookup-error" role="alert">
+        <span>Incoming links unavailable: {incomingLinksError}</span>
+        {#if onRetryIncomingLinks}
+          <button class="span-link-lookup-retry" onclick={onRetryIncomingLinks}>
+            Retry
+          </button>
+        {/if}
+      </div>
+    {:else}
+      {#each incomingLinks as incoming}
+        <div class="link-item">
+          <div class="link-info">
             <div class="link-field">
-              <span class="link-label">State:</span>
-              <span class="link-value">{incoming.link.traceState}</span>
+              <span class="link-label">Source:</span>
+              <a
+                href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
+                class="link-value link-anchor"
+                title="Open source span"
+              >
+                {incoming.source.name || 'Unnamed span'}
+              </a>
+            </div>
+            <div class="link-field">
+              <span class="link-label">Service:</span>
+              <span class="link-value">{incoming.source.serviceName}</span>
+            </div>
+            <div class="link-field">
+              <span class="link-label">Trace ID:</span>
+              <span class="link-value mono">{incoming.source.traceId}</span>
+            </div>
+            <div class="link-field">
+              <span class="link-label">Span ID:</span>
+              <a
+                href={`/traces/${encodeURIComponent(incoming.source.traceId)}?spanId=${encodeURIComponent(incoming.source.spanId)}`}
+                class="link-value mono link-anchor"
+                title="Open source trace and select span"
+              >
+                {incoming.source.spanId}
+              </a>
+            </div>
+            {#if incoming.link.traceState}
+              <div class="link-field">
+                <span class="link-label">State:</span>
+                <span class="link-value">{incoming.link.traceState}</span>
+              </div>
+            {/if}
+          </div>
+          {#if Object.keys(incoming.link.attributes).length > 0}
+            <div class="link-attributes">
+              {#each Object.entries(incoming.link.attributes).sort( ([a], [b]) => a.localeCompare(b) ) as [key, value]}
+                <AttributeItem attrKey={key} {value} {onFullscreen} />
+              {/each}
             </div>
           {/if}
         </div>
-        {#if Object.keys(incoming.link.attributes).length > 0}
-          <div class="link-attributes">
-            {#each Object.entries(incoming.link.attributes).sort( ([a], [b]) => a.localeCompare(b) ) as [key, value]}
-              <AttributeItem attrKey={key} {value} {onFullscreen} />
-            {/each}
-          </div>
-        {/if}
-      </div>
-    {/each}
+      {/each}
+    {/if}
   {/if}
 
   <!-- Correlated Logs -->

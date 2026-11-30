@@ -432,6 +432,18 @@ describe(SpanDetailsSidebar, () => {
     expect(screen.getByText('relationship')).toBeInTheDocument()
   })
 
+  it('hides the incoming links section when there are no incoming links', () => {
+    render(SpanDetailsSidebar, { props: { span: makeSpan() } })
+
+    const incomingHeading = screen.queryByRole('heading', {
+      name: /Incoming links/,
+    })
+    expect(incomingHeading).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('No incoming links found.'),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows a non-blocking loading state for incoming links', () => {
     render(SpanDetailsSidebar, {
       props: { span: makeSpan(), loadingIncomingLinks: true },
